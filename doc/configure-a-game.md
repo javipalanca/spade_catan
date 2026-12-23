@@ -1,12 +1,14 @@
 # Configure a game
 
-Everything can be launched from the console. `spade-catan COMMAND --help` has the summary.
+Everything can be launched from the console, and all but the last line of this table also
+from [a web page](web-page.md). `spade-catan COMMAND --help` has the summary.
 
 | Command | What it does |
 |---|---|
 | [`play`](#play) | a whole game in this process, with its own XMPP server |
 | [`compare`](#compare) | many games, to see who plays better |
 | [`view`](#view) | a saved game: its table, its page, its CSV files |
+| [`web`](web-page.md) | a page to launch and compare games: `--agents`, `--at-once` |
 | [`referee`, `player`, `board`](#one-agent-per-process) | one agent, to spread a game over processes or machines |
 
 These go **before** the command: `--port` (of XMPP, 5222 by default; `play` and `compare`
@@ -43,7 +45,7 @@ spade-catan play --players bdi,heuristic,reactive,random --seed 7 --vps 8 --web
 | Option | By default | |
 |---|---|---|
 | `--players LIST` | `bdi,heuristic,reactive,random` | who plays |
-| `--vps N` | 10 | points to win |
+| `--vps N` | 10 | points to win, from 3 to 20 |
 | `--seed N` | random | the board and the dice. `random` and `llm` still choose differently each time |
 | `--trades N` | 3 | how many deals a player may bring to the referee in a turn |
 | `--no-trade` | | forbids trades between players (the bank stays open) |

@@ -168,14 +168,19 @@ async def play_game(
         port=port,
     )
     agents = [*seated, *spectators, referee]
-    await spade.start_agents(agents, barrier=True, timeout=30)
-    await spade.wait_until_finished(referee)
-    if referee.result is None:
-        await asyncio.gather(*[a.stop() for a in agents if a.is_alive()])
-        raise RuntimeError("the game did not finish: see the log of the referee")
-    await spade.wait_until_finished(seated)
-    for spectator in spectators:
-        await spectator.finished.wait()
+    try:
+        await spade.start_agents(agents, barrier=True, timeout=30)
+        await spade.wait_until_finished(referee)
+        if referee.result is None:
+            raise RuntimeError("the game did not finish: see the log of the referee")
+        await spade.wait_until_finished(seated)
+        for spectator in spectators:
+            await spectator.finished.wait()
+    except BaseException:  # also if it is cancelled: nobody is left behind
+        await asyncio.gather(
+            *[a.stop() for a in agents if a.is_alive()], return_exceptions=True
+        )
+        raise
     for player in seated:
         referee.result.styles[player.color] = player.style
     return referee.result

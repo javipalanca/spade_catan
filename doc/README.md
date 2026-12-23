@@ -7,7 +7,7 @@
 | choose the players, the rules, the time to think, the server... | [Configure a game](configure-a-game.md) |
 | look up a class, a method or the format of an action | [API reference](api.md) |
 | write an agent from scratch, or in another language | [Messages](messages.md) |
-| know how games could be launched from the web page | [Study: launching from the web](web-launcher.md) |
+| launch and compare games without the console | [Launch from the web page](web-page.md) |
 
 ## The idea in a minute
 

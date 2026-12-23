@@ -12,6 +12,8 @@ import spade
 
 from .board import BoardAgent, replay
 from .compare import compare_players
+from .config import PLAYERS, GameConfig
+from .lobby import LobbyAgent
 from .referee import GameResult, RefereeAgent
 from .spectator import SpectatorAgent
 from .stats import load_game, save_game, save_tables, summary
@@ -29,27 +31,16 @@ async def compare(args: argparse.Namespace) -> None:
     standings = await compare_players(
         factories,
         args.games,
-        seed=args.seed or 0,
+        seed=args.config.seed or 0,
         progress=lambda i: print(f"\r{i}/{args.games} games", end="", file=sys.stderr),
-        vps_to_win=args.vps,
-        max_trades_per_turn=0 if args.no_trade else args.trades,
         port=args.port,
-        **timeouts(args),
+        **args.config.game_options(),
     )
     print(file=sys.stderr)
     print(standings.table())
     if args.csv:
         args.csv.write_text(standings.csv(), encoding="utf-8")
         print(f"games saved in {args.csv}")
-
-
-def timeouts(args: argparse.Namespace) -> dict[str, float]:
-    """Models think slowly: everybody waits longer if one plays."""
-    slow = any(spec.partition(":")[0] == "llm" for spec in args.players)
-    return {
-        "decision_timeout": args.think or (120.0 if slow else 5.0),
-        "negotiation_timeout": args.think / 3 if args.think else 40.0 if slow else 1.0,
-    }
 
 
 async def play(args: argparse.Namespace) -> None:
@@ -68,11 +59,9 @@ async def play(args: argparse.Namespace) -> None:
         result = await play_game(
             [args.factory(spec) for spec in args.players],
             seed=seed,
-            vps_to_win=args.vps,
-            max_trades_per_turn=0 if args.no_trade else args.trades,
             watchers=watchers,
             port=args.port,
-            **timeouts(args),
+            **args.config.game_options(),
         )
         show(result)
         wins[result.winner] += 1
@@ -92,6 +81,28 @@ async def play(args: argparse.Namespace) -> None:
             await spade.wait_until_finished(board)
         else:
             await board.stop()
+
+
+async def lobby(args: argparse.Namespace) -> None:
+    kinds = dict.fromkeys([*PLAYERS, *(["llm"] if args.llm_model else [])])
+    kinds |= dict.fromkeys(args.agents)
+    console = []
+    if args.llm_model:
+        console += ["--llm-model", args.llm_model]
+    if args.llm_url:
+        console += ["--llm-url", args.llm_url]
+    agent = LobbyAgent(
+        "lobby@localhost",
+        "secret",
+        {kind: args.factory(kind) for kind in kinds},
+        web_port=args.web,
+        at_once=args.at_once,
+        console=tuple(console),
+        port=args.port,
+    )
+    await agent.start()
+    print(f"open http://localhost:{args.web} (Ctrl+C to quit)", flush=True)
+    await spade.wait_until_finished(agent)
 
 
 def view(args: argparse.Namespace) -> None:
@@ -167,8 +178,12 @@ def player_kind(text: str) -> str:
     return text
 
 
+def kind_list(text: str) -> list[str]:
+    return [player_kind(kind) for kind in text.split(",")]
+
+
 def player_list(text: str) -> list[str]:
-    kinds = [player_kind(kind) for kind in text.split(",")]
+    kinds = kind_list(text)
     if not 2 <= len(kinds) <= 4:
         raise argparse.ArgumentTypeError("a game needs from 2 to 4 players")
     return kinds
@@ -184,7 +199,7 @@ def make_parser() -> argparse.ArgumentParser:
     cmd.add_argument(
         "--players",
         type=player_list,
-        default=["bdi", "heuristic", "reactive", "random"],
+        default=list(PLAYERS),
         help=f"from 2 to 4, separated by commas, of {', '.join(KINDS)}, bdi:FILE.asl, "
         "llm:MODEL, or your own FILE.py:CLASS",
     )
@@ -208,6 +223,25 @@ def make_parser() -> argparse.ArgumentParser:
         help="save the game and its statistics as JSON (see view)",
     )
     cmd.set_defaults(run=play)
+
+    web = commands.add_parser("web", help="launch and compare games from a web page")
+    web.add_argument("--web", type=int, default=8000, metavar="PORT")
+    web.add_argument(
+        "--agents",
+        type=kind_list,
+        default=[],
+        metavar="LIST",
+        help="your own players, to choose them in the page: FILE.py:CLASS, "
+        "bdi:FILE.asl or llm:MODEL, separated by commas",
+    )
+    web.add_argument(
+        "--at-once",
+        type=int,
+        default=2,
+        metavar="N",
+        help="games that are played at the same time: the others wait",
+    )
+    web.set_defaults(run=lobby)
 
     old = commands.add_parser("view", help="a game saved with --export or in the page")
     old.add_argument("file", type=Path)
@@ -242,7 +276,7 @@ def make_parser() -> argparse.ArgumentParser:
     many.add_argument(
         "--players",
         type=player_list,
-        default=["bdi", "heuristic", "reactive", "random"],
+        default=list(PLAYERS),
         help="as in play",
     )
     many.add_argument("--games", type=int, default=40)
@@ -282,7 +316,7 @@ def make_parser() -> argparse.ArgumentParser:
             "--think", type=float, metavar="SECONDS", help="time for each decision"
         )
 
-    for sub in (cmd, many, one):
+    for sub in (cmd, web, many, one):
         sub.add_argument(
             "--llm-model",
             default=os.environ.get("SPADE_LLM_MODEL"),
@@ -306,8 +340,20 @@ def main() -> None:
     shows = any(vars(args).get(option) for option in ("web", "replay", "export"))
     if args.command == "play" and shows and args.games > 1:
         parser.error("--web, --replay and --export are for one game, not --games")
+    if args.command == "web" and args.at_once < 1:
+        parser.error("--at-once must be 1 or more")
+    if args.command in ("play", "compare", "referee"):
+        kinds = args.players if args.command != "referee" else PLAYERS
+        trades = 0 if args.no_trade else args.trades
+        try:
+            args.config = GameConfig(kinds, args.vps, args.seed, trades, args.think)
+        except ValueError as error:
+            parser.error(str(error))
     if "llm_model" in args:
-        kinds = args.players if "players" in args else [args.kind]
+        kinds = next(
+            vars(args)[name] for name in ("players", "agents", "kind") if name in args
+        )
+        kinds = [kinds] if isinstance(kinds, str) else kinds
         if "llm" in kinds and not args.llm_model:
             parser.error("which model? Use --llm-model, SPADE_LLM_MODEL or llm:MODEL")
         args.factory = partial(
@@ -317,7 +363,7 @@ def main() -> None:
     logging.getLogger("spade_catan").setLevel(
         logging.DEBUG if args.verbose else logging.WARNING
     )
-    if args.command in ("play", "compare"):
+    if args.command in ("play", "compare", "web"):
         options = {"client_port": args.port, "server_port": args.port + 47}
         spade.run(args.run(args), True, xmpp_server_options=options)
     else:

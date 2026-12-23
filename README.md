@@ -9,7 +9,8 @@ between agents.
 
 ```bash
 pip install -e ".[dev]"     # or `uv pip install`, faster: pip is slow to resolve SPADE's dependencies
-spade-catan play --web                  # the board in http://localhost:8000
+spade-catan web                         # launch games from http://localhost:8000
+spade-catan play --web                  # or one from here, and its board there
 spade-catan play --replay game.html     # the same page, with the game saved inside
 spade-catan play --watch                # told in the terminal
 spade-catan play --players bdi,bdi,reactive,random --web
@@ -25,6 +26,7 @@ XMPP server: see [one agent per process](doc/configure-a-game.md#one-agent-per-p
 ```python
 # my_player.py
 from spade_catan import Strategy
+
 
 class Mine(Strategy):
     def choose_action(self, view, actions):
@@ -43,7 +45,7 @@ A `bdi:FILE.asl` with your AgentSpeak program works too.
 - [Create an agent](doc/create-an-agent.md): strategies, trades, BDI programs, asynchronous agents
 - [Configure a game](doc/configure-a-game.md): every option of the console
 - [API reference](doc/api.md) and [messages](doc/messages.md)
-- [Study: launching from the web](doc/web-launcher.md)
+- [Launch from the web page](doc/web-page.md)
 
 ## The agents
 
@@ -53,6 +55,7 @@ A `bdi:FILE.asl` with your AgentSpeak program works too.
   default action.
 - **`PlayerAgent`**: decides with a `Strategy` and trades with the other players.
 - **`SpectatorAgent`**: tells the game.
+- **`LobbyAgent`**: the page where games are launched and compared.
 - **`BoardAgent`**: a spectator with a web page, served by SPADE's own web server. A
   game lasts a few seconds, so the page plays it at the speed you choose. It also shows
   the negotiations, which it can only overhear from players in its own process.

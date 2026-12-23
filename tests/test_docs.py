@@ -16,7 +16,6 @@ from spade_catan.__main__ import make_parser
 
 ROOT = Path(__file__).parent.parent
 PAGES = [ROOT / "README.md", *sorted((ROOT / "doc").glob("*.md"))]
-STUDY = ROOT / "doc" / "web-launcher.md"  # its commands do not exist yet
 
 
 def blocks(page: Path, language: str) -> list[str]:
@@ -64,8 +63,6 @@ async def test_programs_run(examples, xmpp, monkeypatch, name):
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
 def test_commands_exist(examples, page):
-    if page == STUDY:
-        return
     if page == PAGES[0]:
         (examples / "my_player.py").write_text(
             next(b for b in blocks(page, "python") if b.startswith("# my_player.py"))
@@ -88,7 +85,8 @@ def options(parser: argparse.ArgumentParser) -> set[str]:
 
 
 def test_every_option_is_explained():
-    text = (ROOT / "doc" / "configure-a-game.md").read_text()
+    pages = ("configure-a-game.md", "web-page.md")
+    text = "".join((ROOT / "doc" / page).read_text() for page in pages)
     assert [o for o in sorted(options(make_parser())) if f"`{o}" not in text] == []
 
 

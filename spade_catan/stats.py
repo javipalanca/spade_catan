@@ -218,14 +218,21 @@ def save_game(game: dict[str, Any], path: str | Path) -> None:
 
 def load_game(path: str | Path) -> dict[str, Any]:
     """What ``save_game()`` or the page saved. Its tables are in ``["stats"]``."""
+    return parse_game(Path(path).read_text(encoding="utf-8"), str(path))
+
+
+def parse_game(text: str, name: str = "the file") -> dict[str, Any]:
+    """As ``load_game()``, for the text of the file called ``name``."""
     try:
-        game = json.loads(Path(path).read_text(encoding="utf-8"))
+        game = json.loads(text)
     except ValueError as error:
-        raise ValueError(f"{path} is not a game: {error}") from None
+        raise ValueError(f"{name} is not a game: {error}") from None
     if not isinstance(game, dict) or game.get("format") != FORMAT:
-        raise ValueError(f"{path} is not a game of spade_catan")
-    if game["version"] > VERSION:
-        raise ValueError(f"{path} was saved by a newer version of spade_catan")
+        raise ValueError(f"{name} is not a game of spade_catan")
+    if not isinstance(game.get("version"), int) or game["version"] > VERSION:
+        raise ValueError(f"{name} was saved by a newer version of spade_catan")
+    if missing := {"layout", "frames", "result", "styles", "stats"} - set(game):
+        raise ValueError(f"{name} is not complete: no {', '.join(sorted(missing))}")
     return game
 
 

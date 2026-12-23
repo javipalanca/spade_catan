@@ -68,6 +68,10 @@ class BoardAgent(SpectatorAgent):
             self.web.add_get("/game", self._game, None, raw=True)
             await self.web.start(port=self.web_port)
 
+    async def stop(self, *args: Any, **kwargs: Any) -> None:
+        self.container.remove_message_hook(self)  # if the game did not end
+        await super().stop(*args, **kwargs)
+
     def what_i_hear(self) -> BaseTemplate:
         # In one mailbox: a thought must be read before the step that it explains.
         return super().what_i_hear() | template(MIND)
@@ -202,8 +206,10 @@ def replay(game: dict[str, Any]) -> str:
     return page().replace("/*GAME*/ null", data)
 
 
-def page() -> str:
-    return files(__package__).joinpath("board.html").read_text(encoding="utf-8")
+def page(lobby: str = "") -> str:
+    """``lobby`` is the address to go back to, if there is one."""
+    text = files(__package__).joinpath("board.html").read_text(encoding="utf-8")
+    return text.replace('/*LOBBY*/ ""', json.dumps(lobby))
 
 
 def layout(map_json: dict[str, Any]) -> dict[str, Any]:

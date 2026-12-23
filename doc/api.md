@@ -7,9 +7,9 @@ What `from spade_catan import ...` offers. Colors are `"RED"`, `"BLUE"`, `"ORANG
   [`Offer`](#offer), [`PlayerAgent`](#playeragent), [`BDIPlayer`](#bdiplayer),
   [`LLMPlayer`](#llmplayer)
 - To play: [`play_game`](#play_game), [`player_factory`](#player_factory),
-  [`GameResult`](#gameresult), [`compare_players`](#compare_players)
+  [`GameResult`](#gameresult), [`GameConfig`](#gameconfig), [`compare_players`](#compare_players)
 - To watch: [`BoardAgent`, `SpectatorAgent`](#spectatoragent-and-boardagent),
-  [`RefereeAgent`](#refereeagent), [saved games](#saved-games)
+  [`RefereeAgent`](#refereeagent), [`LobbyAgent`](#lobbyagent), [saved games](#saved-games)
 
 ## Strategy
 
@@ -153,11 +153,19 @@ Raises `ValueError` if it cannot be.
 | `stats` | the sum of those counters, without `seconds` |
 | `styles` | color → kind of player |
 
+## GameConfig
+
+`GameConfig(players, vps=10, seed=None, trades=3, think=None)`: what can be chosen of a
+game, the same for the console and the web page. `players` are kinds, as in `--players`.
+Raises `ValueError` if something is not possible. `game_options()` are the arguments for
+`play_game` (without players or seed), `command()` the line of the console, and
+`to_json()` a dict.
+
 ## compare_players
 
-`await spade_catan.compare.compare_players(players, games, seed=0, progress=..., **options)`:
+`await spade_catan.compare.compare_players(players, games, seed=0, progress=..., standings=None, **options)`:
 plays `games` games, with the `options` of `play_game`, and returns `Standings`: `.table()`
-is the text, `.rows()` a list of dicts, one per player and game, and `.csv()` the same.
+is the text, `.summary()` a list with a dict per kind of player, `.rows()` a list of dicts, one per player and game, and `.csv()` the same.
 
 ## SpectatorAgent and BoardAgent
 
@@ -178,6 +186,13 @@ RefereeAgent(jid, password, players, spectators=(), hand_viewers=(), seed=None,
 
 `players` maps colors to JIDs. Only `hand_viewers`, some of the spectators, see the cards
 of everybody. At the end, `result` is the `GameResult` (without `styles`).
+
+## LobbyAgent
+
+`LobbyAgent(jid, password, kinds, web_port=8000, at_once=2, keep=20)`: the agent of
+[the web page](web-page.md). `kinds` maps the names that can be chosen to their factories.
+`launch(config, games=None)` launches a `GameConfig` from Python, and `stop_runs()` stops
+everything.
 
 ## Saved games
 

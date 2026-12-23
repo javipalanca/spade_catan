@@ -2,6 +2,8 @@
 
 from .bdi_player import BDIPlayer
 from .board import BoardAgent
+from .config import GameConfig
+from .lobby import LobbyAgent
 from .player import PlayerAgent
 from .protocol import Offer
 from .referee import GameResult, RefereeAgent
@@ -16,9 +18,11 @@ __version__ = "0.1.0"
 __all__ = [
     "BDIPlayer",
     "BoardAgent",
+    "GameConfig",
     "GameResult",
     "GameView",
     "HeuristicStrategy",
+    "LobbyAgent",
     "Offer",
     "PlayerAgent",
     "RandomStrategy",

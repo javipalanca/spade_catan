@@ -57,7 +57,8 @@ class Standings:
         writer.writerows(rows)
         return text.getvalue()
 
-    def table(self) -> str:
+    def summary(self) -> list[dict[str, Any]]:
+        """One per kind of player, the best first."""
         totals: dict[str, Counter] = {}
         for row in self.rows():
             total = totals.setdefault(row["style"], Counter())
@@ -65,22 +66,37 @@ class Standings:
             for key, value in row.items():
                 if isinstance(value, (int, float)):
                     total[key] += value
-        width = max(len("player"), *(len(style) for style in totals))
+        kinds = []
+        for style, t in totals.items():
+            n = t["seats"]
+            low, high = wilson(t["won"], n)
+            kinds.append(
+                {
+                    "style": style,
+                    "wins": t["won"] / n,
+                    "low": low,
+                    "high": high,
+                    "points": t["points"] / n,
+                    "trades": t["trades"] / n,
+                    "failures": (t["illegal"] + t["timeouts"]) / n,
+                    "ms_per_decision": 1000 * t["seconds"] / max(t["decisions"], 1),
+                }
+            )
+        return sorted(kinds, key=lambda kind: -kind["wins"])
+
+    def table(self) -> str:
+        kinds = self.summary()
+        width = max(len("player"), *(len(kind["style"]) for kind in kinds))
         lines = [
             f"{'player':<{width}}  wins   (95% interval)  points  trades  failures"
             + "  ms/decision"
         ]
-        for style, t in sorted(
-            totals.items(), key=lambda i: -i[1]["won"] / i[1]["seats"]
-        ):
-            n = t["seats"]
-            low, high = wilson(t["won"], n)
-            lines.append(
-                f"{style:<{width}}  {t['won'] / n:>4.0%}   ({low:>4.0%} – {high:>4.0%})"
-                f"  {t['points'] / n:>6.1f}  {t['trades'] / n:>6.1f}"
-                f"  {(t['illegal'] + t['timeouts']) / n:>8.1f}"
-                f"  {1000 * t['seconds'] / max(t['decisions'], 1):>11.1f}"
-            )
+        lines += [
+            f"{k['style']:<{width}}  {k['wins']:>4.0%}   ({k['low']:>4.0%} – "
+            f"{k['high']:>4.0%})  {k['points']:>6.1f}  {k['trades']:>6.1f}"
+            f"  {k['failures']:>8.1f}  {k['ms_per_decision']:>11.1f}"
+            for k in kinds
+        ]
         unfinished = sum(result.winner is None for result in self.results)
         seats = len(self.results[0].styles)
         lines.append(
@@ -96,15 +112,17 @@ async def compare_players(
     games: int,
     seed: int = 0,
     progress: Callable[[int], None] = lambda number: None,
+    standings: Standings | None = None,
     **options: Any,
 ) -> Standings:
     """Plays ``games`` games, with the options of ``play_game``.
 
-    Players change color in each game, and the engine draws who starts.
+    Players change color in each game, and the engine draws who starts. Each result is
+    added to ``standings`` as soon as the game ends.
     """
     if games < 1:
         raise ValueError("at least one game")
-    standings = Standings()
+    standings = Standings() if standings is None else standings
     for i in range(games):
         shift = i % len(players)
         table = [*players[shift:], *players[:shift]]

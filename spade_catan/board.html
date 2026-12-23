@@ -156,6 +156,9 @@ code.gone { background: #f3ded8; }
 .empty { color: var(--soft); }
 
 #open-stats { color: var(--ink); flex: none; }
+#lobby { flex: none; color: var(--ink); background: var(--well); border-radius: 9px; height: 38px; padding: 0 12px; line-height: 38px; font-weight: 600; text-decoration: none; }
+#lobby:hover { background: #e2d9c3; }
+#lobby[hidden] { display: none; }
 #stats { width: min(1120px, 100vw - 24px); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 60px rgb(9 42 54 / .55); }
 #stats::backdrop { background: rgb(9 42 54 / .5); }
 #stats[open] { display: flex; flex-direction: column; }
@@ -251,7 +254,7 @@ details .scrollx { max-height: 240px; overflow: auto; }
 <main>
   <canvas id="water" aria-hidden="true"></canvas>
   <div class="stage">
-    <header><div class="dice" id="dice" aria-hidden="true"></div><div id="news">Waiting for the game…</div><div id="turn"></div><button id="open-stats" hidden>Statistics</button></header>
+    <header><div class="dice" id="dice" aria-hidden="true"></div><div id="news">Waiting for the game…</div><div id="turn"></div><button id="open-stats" hidden>Statistics</button><a id="lobby" hidden>All games</a></header>
     <div class="board">
       <div id="boat" aria-hidden="true"><svg><use href="#BOAT"/></svg></div>
       <div class="table"><div id="players"></div><div class="map"><div class="tilt" id="tilt">
@@ -299,6 +302,7 @@ details .scrollx { max-height: 240px; overflow: auto; }
 <div id="air" aria-hidden="true"></div>
 <script>
 const SAVED = /*GAME*/ null;
+const LOBBY = /*LOBBY*/ "";   // where games are launched, if this one was launched there
 const LAND = { WOOD: "#4f8f56", BRICK: "#d07a50", SHEEP: "#a5d068", WHEAT: "#f2cb4e", ORE: "#a4b0b9", DESERT: "#e6d29c" };
 const RESOURCES = ["WOOD", "BRICK", "SHEEP", "WHEAT", "ORE"];
 const $ = id => document.getElementById(id);
@@ -1112,12 +1116,16 @@ function show(index, animate = false) {
   }
 }
 function setPlaying(value) { playing = value; $("play").textContent = value ? "Pause" : "Play"; clearTimeout(timer); if (value) tick(); }
+let stopped = "";   // why there will be no result
 function tick() {
   clearTimeout(timer);
   if (!playing) return;
   if (at < game.frames.length - 1) show(at + 1, true);
   else if (game.result) {
     if ($("end").hidden) show(at, true);   // the result came after the last step
+    return setPlaying(false);
+  } else if (stopped) {
+    $("news").textContent = stopped;
     return setPlaying(false);
   }
   timer = setTimeout(tick, Number($("speed").value));
@@ -1157,10 +1165,13 @@ function receive(data) {
 async function follow() {
   try {
     const answer = await fetch(`game?since=${game.frames.length}`);
-    receive(await answer.json());
-  } catch (error) { console.warn("The board agent does not answer", error); }
-  if (!game.result) setTimeout(follow, 500);
+    const data = await answer.json();
+    if (data.error) throw Object.assign(new Error(data.error), { gone: true });
+    receive(data); stopped = data.stopped || "";
+  } catch (error) { console.warn("The board agent does not answer", error); if (error.gone) stopped = "This game was forgotten"; }
+  if (!game.result && !stopped) setTimeout(follow, 500);
 }
+if (LOBBY) { $("lobby").href = LOBBY; $("lobby").hidden = false; }
 if (SAVED) receive(SAVED); else follow();
 tick();
 </script>

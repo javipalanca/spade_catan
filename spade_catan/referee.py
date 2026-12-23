@@ -35,7 +35,15 @@ from spade.behaviour import OneShotBehaviour
 from spade.message import Message
 
 from .player import bare
-from .protocol import GAME, Offer, body_of, make_message, performative_of, template
+from .protocol import (
+    GAME,
+    Offer,
+    body_of,
+    make_message,
+    performative_of,
+    template,
+    wait_message,
+)
 
 logger = logging.getLogger("spade_catan.referee")
 
@@ -269,7 +277,7 @@ class RefereeAgent(Agent):
             clock = asyncio.get_running_loop().time
             deadline = clock() + self.agent.decision_timeout
             while (left := deadline - clock()) > 0:
-                msg = await self.receive(timeout=left)
+                msg = await wait_message(self, left)
                 # (late answers to older questions have another thread)
                 if msg and msg.thread == thread and bare(msg.sender) == jid:
                     return msg
@@ -305,7 +313,7 @@ class RefereeAgent(Agent):
                     await self._send(jid, "request", self.game.id, body)
                 retry = clock() + 2
                 while pending and (left := retry - clock()) > 0:
-                    msg = await self.receive(timeout=left)
+                    msg = await wait_message(self, left)
                     if msg and performative_of(msg) == "agree":
                         pending.pop(bare(msg.sender), None)
 

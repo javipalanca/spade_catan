@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spade_catan</title>
+<style>
+:root {
+  --sea: #2f8198; --paper: #fbf8ef; --well: #efe9da; --ink: #1b2a31; --soft: #5b686d; --line: #ddd5c2; --bad: #b3261e; --mark: #2b6f86;
+  --RED: #d2382c; --BLUE: #2563c9; --ORANGE: #ef8a17; --WHITE: #ffffff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; color: var(--ink); font: 15px/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  background: var(--sea) radial-gradient(120% 90% at 20% 0, #58a7b6, transparent 60%) fixed; }
+main { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 20px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 24px 20px 40px; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: #fff; }
+h1 { margin: 0; font-size: 28px; line-height: 1.15; }
+header p { margin: 0 auto 0 0; }
+header button { color: var(--ink); }
+h2 { margin: 0 0 12px; font-size: 18px; }
+.panel { background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgb(9 42 54 / .22); padding: 18px 20px; }
+button, select, input, .button { font: inherit; color: inherit; border: 0; border-radius: 9px; height: 40px; padding: 0 12px; background: var(--well); }
+button, .button { display: inline-flex; align-items: center; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
+button:hover, .button:hover { background: #e2d9c3; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--ORANGE); outline-offset: 2px; }
+.main { background: var(--ink); color: #fff; }
+.main:hover { background: #31464f; }
+select, input { width: 100%; min-width: 0; }
+input:invalid { box-shadow: inset 0 0 0 2px var(--bad); }
+[hidden] { display: none !important; }
+
+.tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--well); border-radius: 9px; margin-bottom: 18px; }
+.tabs button { justify-content: center; background: none; }
+.tabs button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.seat { display: grid; grid-template-columns: 14px minmax(0, 1fr) 40px; gap: 10px; align-items: center; margin-bottom: 8px; }
+.seat button { padding: 0; justify-content: center; font-size: 20px; }
+.chip { width: 14px; height: 40px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgb(20 32 42 / .55); }
+.about { grid-column: 2 / -1; margin: -4px 0 4px; font-size: 13px; color: var(--soft); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+label { display: block; font-weight: 600; font-size: 14px; }
+label input { margin-top: 4px; font-weight: 400; }
+label small { display: block; font-weight: 400; color: var(--soft); margin-top: 3px; line-height: 1.3; }
+.launch { width: 100%; justify-content: center; height: 46px; font-size: 16px; }
+.error { color: var(--bad); font-weight: 600; margin: 10px 0 0; }
+.console { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.console div { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; }
+.console button { height: 30px; font-size: 13px; }
+code { display: block; margin-top: 8px; padding: 10px 12px; border-radius: 9px; background: var(--ink); color: #e7f1ee; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+
+.runs { display: grid; gap: 12px; }
+.run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: start; }
+.run h3 { margin: 0; font-size: 17px; line-height: 1.3; }
+.run p { margin: 2px 0 0; color: var(--soft); font-size: 14px; }
+.who { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.who i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; box-shadow: inset 0 0 0 1.5px rgb(20 32 42 / .55); }
+.who b { font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.actions > * { height: 34px; font-size: 14px; }
+.bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; margin-top: 6px; }
+.bar i { display: block; height: 100%; background: var(--mark); border-radius: 3px; transition: width .4s; }
+.table { grid-column: 1 / -1; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 6px; }
+th { font-size: 12.5px; font-weight: 500; color: var(--soft); text-align: right; padding: 4px 8px; }
+td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere; min-width: 90px; }
+.range { width: 34%; min-width: 130px; }
+.range { padding: 7px 14px; }
+.range svg { display: block; width: 100%; height: 18px; overflow: visible; }
+.empty { text-align: center; padding: 48px 20px; color: var(--soft); }
+.empty strong { display: block; color: var(--ink); font-size: 18px; }
+.lost { grid-column: 1 / -1; background: var(--bad); color: #fff; border-radius: 9px; padding: 10px 14px; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px 12px 32px; } .panel { padding: 16px 14px; } }
+@media (max-width: 520px) { .run { grid-template-columns: minmax(0, 1fr); } .actions { justify-content: flex-start; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Catan, played by agents</h1><p>Seat the players, launch, and watch how they think.</p>
+    <button id="open">Open a saved game</button><input id="file" type="file" accept=".json,application/json" hidden></header>
+  <p id="lost" class="lost" role="alert" hidden>The program does not answer. Is it still running in the terminal?</p>
+  <form id="form" class="panel" novalidate>
+    <div class="tabs"><button type="button" id="one" aria-pressed="true">One game</button><button type="button" id="many" aria-pressed="false">Compare players</button></div>
+    <h2>Players</h2>
+    <div id="seats"></div>
+    <button type="button" id="add">Add a player</button>
+    <div class="fields" id="fields"></div>
+    <button class="main launch" id="launch">Launch the game</button>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="console"><div>The same, in the console <button type="button" id="copy">Copy</button></div><code id="command"></code></div>
+  </form>
+  <section aria-label="Launched"><div id="runs" class="runs"></div>
+    <div id="empty" class="panel empty"><strong>No games yet</strong>Those that you launch will be here until you close the program.</div></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const COLORS = ["RED", "BLUE", "ORANGE", "WHITE"];
+const ABOUT = {
+  bdi: "Beliefs, desires and intentions, in AgentSpeak", heuristic: "Does what brings its next building closer",
+  reactive: "Fixed rules, without goals or memory", random: "Any legal move", llm: "Asks a language model",
+};
+const FIELDS = [   // name, title, help
+  ["games", "Games", "The more, the surer"], ["vps", "Points to win"], ["trades", "Trades per turn", "Between players. 0 forbids them"],
+  ["think", "Seconds to decide", "Empty: what they need"], ["seed", "Seed", "Board and dice. Empty: any"],
+];
+let options, comparing = false;
+
+function html(tag, className, parent, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  parent?.append(node); return node;
+}
+const cap = text => text[0] + text.slice(1).toLowerCase();
+const count = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+async function ask(path, body) {
+  const answer = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const data = await answer.json();
+  if (!answer.ok) throw Object.assign(new Error(data.error), { refused: true });
+  return data;
+}
+function complain(error) {
+  $("error").hidden = !error;
+  const field = error?.refused && FIELDS.find(([name]) => error.message.startsWith(name + " "));
+  if (field) error.message = field[1] + error.message.slice(field[0].length);
+  $("error").textContent = !error ? "" : error.refused ? error.message[0].toUpperCase() + error.message.slice(1) : "The program does not answer.";
+}
+
+// ----- the form -----
+function drawSeats(players) {
+  $("seats").replaceChildren();
+  players.forEach((kind, i) => {
+    const seat = html("div", "seat", $("seats"));
+    html("span", "chip", seat).style.background = `var(--${COLORS[i]})`;
+    const select = html("select", "", seat); select.setAttribute("aria-label", `Player ${i + 1}, ${COLORS[i].toLowerCase()}`);
+    for (const name of options.kinds) html("option", "", select, name).value = name;
+    select.value = kind;
+    const remove = html("button", "", seat, "×"); remove.type = "button"; remove.disabled = players.length <= 2;
+    remove.setAttribute("aria-label", `Remove player ${i + 1}`);
+    remove.onclick = () => { drawSeats(seated().filter((_, j) => j !== i)); changed(); };
+    const about = html("p", "about", seat);
+    (select.onchange = () => { about.textContent = ABOUT[select.value] || (select.value.startsWith("llm:") ? ABOUT.llm : "Your agent"); })();
+  });
+  $("add").hidden = players.length >= 4;
+}
+const seated = () => [...$("seats").querySelectorAll("select")].map(select => select.value);
+function read() {
+  const config = { players: seated() };
+  for (const [name] of FIELDS) {
+    const input = $(name), text = input.value.trim();
+    if (name === "games" && !comparing) continue;
+    if (input.validity.badInput) throw Object.assign(new Error(`${name} must be a number`), { refused: true });
+    if (text) config[name] = Number(text); else if (name === "games") config.games = null;
+  }
+  if (comparing && config.games === null) throw Object.assign(new Error("say how many games"), { refused: true });
+  return config;
+}
+function fill(config, games) {
+  drawSeats(config.players);
+  for (const [name] of FIELDS) if (name !== "games") $(name).value = config[name] ?? "";
+  if (games) $("games").value = games;
+}
+function mode(many) {
+  comparing = many;
+  $("one").setAttribute("aria-pressed", !many); $("many").setAttribute("aria-pressed", many);
+  $("games").closest("label").hidden = !many;
+  $("launch").textContent = many ? "Launch the comparison" : "Launch the game";
+  changed();
+}
+let waiting, asked = 0;
+function changed() {
+  clearTimeout(waiting);
+  waiting = setTimeout(async () => {
+    const mine = ++asked;
+    try {
+      const { command } = await ask("command", read());
+      if (mine === asked) { $("command").textContent = command; complain(); }
+    } catch (error) { if (mine === asked) complain(error); }
+  }, 150);
+}
+$("one").onclick = () => mode(false);
+$("many").onclick = () => mode(true);
+$("add").onclick = () => { drawSeats([...seated(), options.kinds[0]]); changed(); };
+$("form").oninput = changed;
+$("form").onsubmit = async event => {
+  event.preventDefault(); $("launch").disabled = true;
+  try {
+    const { id } = await ask(comparing ? "comparisons" : "games", read());
+    complain();
+    if (!comparing) location.href = `games/${id}/`; else await refresh();
+  } catch (error) { complain(error); }
+  $("launch").disabled = false;
+};
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("command").textContent); $("copy").textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("command")); $("copy").textContent = "Selected"; }
+  setTimeout(() => { $("copy").textContent = "Copy"; }, 1500);
+};
+$("open").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const [file] = $("file").files; $("file").value = "";
+  if (!file) return;
+  try { location.href = `games/${(await ask("saved", await file.text())).id}/`; } catch (error) { complain(error); }
+};
+
+// ----- what was launched -----
+const cards = new Map();   // id -> the parts of its card, that are kept so that a click is never lost
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, attributes, parent) {
+  const node = document.createElementNS(NS, tag);
+  for (const name in attributes) node.setAttribute(name, attributes[name]);
+  parent?.append(node); return node;
+}
+function newCard(run) {
+  const box = html("article", "panel run"), text = html("div", "", box), card = { box };
+  card.title = html("h3", "", text); card.about = html("p", "", text); card.who = html("div", "who", text);
+  const actions = html("div", "actions", box), link = (name, href, main) => { const a = html("a", "button" + (main ? " main" : ""), actions, name); a.href = href; return a; };
+  if (run.kind === "comparison") card.csv = link("CSV", `comparisons/${run.id}/games.csv`);
+  else { card.watch = link("Watch", `games/${run.id}/`, true); card.page = link("Web page", `games/${run.id}/replay.html`); card.page.title = "Download the game as a page that needs no program"; }
+  if (run.config) {
+    card.stop = html("button", "", actions, "Stop");
+    card.stop.onclick = async () => { card.stop.disabled = true; try { await ask(`runs/${run.id}/stop`, {}); } finally { card.stop.disabled = false; refresh(); } };
+    const reuse = html("button", "", actions, "Use again"); reuse.title = "Take its options to the form";
+    reuse.onclick = () => { fill(run.config, run.kind === "comparison" && run.games); mode(run.kind === "comparison"); $("form").scrollIntoView({ block: "start" }); $("launch").focus({ preventScroll: true }); };
+  }
+  if (run.kind === "comparison") { card.bar = html("div", "bar", box); html("i", "", card.bar); card.table = html("div", "table", box); }
+  return card;
+}
+function drawCard(card, run) {
+  const { result, config, state } = run, busy = state === "queued" || state === "running";
+  const time = new Date(run.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (run.kind === "comparison") card.title.textContent = { queued: "Comparison, waiting its turn", running: `Comparing: ${run.played} of ${count(run.games, "game")}`, finished: `Comparison of ${count(run.games, "game")}`, stopped: `Comparison stopped after ${count(run.played, "game")}`, failed: "The comparison failed" }[state];
+  else card.title.textContent = result ? (result.winning_color ? `${cap(result.winning_color)} won in ${count(result.turns, "turn")}` : `Nobody won in ${count(result.turns, "turn")}`)
+    : { queued: "Waiting its turn", running: "Playing now", stopped: "Stopped", failed: "The game failed" }[state];
+  const details = config ? [`${config.vps} points to win`, config.trades ? "" : "without trades", config.think ? `${config.think} s to decide` : "", `seed ${config.seed}`] : ["saved game"];
+  card.about.textContent = run.error || [time, ...details].filter(Boolean).join(" · ");
+  card.about.className = run.error ? "error" : "";
+  card.who.replaceChildren();
+  const seats = config ? config.players.map((kind, i) => [COLORS[i], kind]) : Object.entries(run.styles);
+  for (const [color, kind] of run.standings.length ? [] : seats) {
+    const who = html("span", "", card.who);
+    if (run.kind !== "comparison") html("i", "", who).style.background = COLORS.includes(color) ? `var(--${color})` : "";   // in a comparison they change
+    who.append(kind); if (result?.points?.[color] !== undefined) { who.append(" "); html("b", "", who, result.points[color]); }
+  }
+  if (card.stop) card.stop.hidden = !busy;
+  if (card.page) card.page.hidden = !result;
+  if (card.csv) card.csv.hidden = !run.played;
+  if (card.bar) {
+    card.bar.hidden = !busy; card.bar.firstChild.style.width = `${100 * run.played / run.games}%`;
+    drawStandings(card.table, run);
+  }
+}
+function drawStandings(box, run) {
+  box.replaceChildren();
+  if (!run.standings.length) return;
+  const table = html("table", "", box), head = html("tr", "", html("thead", "", table)), body = html("tbody", "", table), luck = 1 / run.config.players.length;
+  for (const title of ["Player", "Wins", "", "Points", "Trades", "Failures"]) html("th", "", head, title).scope = "col";
+  head.children[2].textContent = "95% interval"; head.children[2].style.textAlign = "center";
+  for (const kind of run.standings) {
+    const row = html("tr", "", body), percent = x => `${Math.round(100 * x)}%`;
+    html("td", "", row, kind.style); html("td", "", row, percent(kind.wins)).style.fontWeight = 700;
+    const range = html("td", "range", row), text = `${percent(kind.low)} to ${percent(kind.high)}`; range.title = text;
+    const chart = svg("svg", { viewBox: "0 0 100 18", preserveAspectRatio: "none", role: "img", "aria-label": text }, range), stroke = { "vector-effect": "non-scaling-stroke", "stroke-linecap": "round" };
+    svg("line", { x1: 0, x2: 100, y1: 9, y2: 9, stroke: "#ddd5c2", "stroke-width": 1, ...stroke }, chart);
+    svg("line", { x1: 100 * luck, x2: 100 * luck, y1: 0, y2: 18, stroke: "#5b686d", "stroke-width": 1, "stroke-dasharray": "3 3", ...stroke }, chart);
+    svg("line", { x1: 100 * kind.low, x2: 100 * kind.high, y1: 9, y2: 9, stroke: "#8fb6c1", "stroke-width": 6, ...stroke }, chart);
+    svg("line", { x1: 100 * kind.wins, x2: 100 * kind.wins, y1: 9, y2: 9, stroke: "#2b6f86", "stroke-width": 11, ...stroke }, chart);
+    for (const key of ["points", "trades", "failures"]) html("td", "", row, kind[key].toFixed(1));
+  }
+  html("p", "", box, `The dashed line is luck: ${Math.round(100 * luck)}% of wins. If two intervals overlap widely, play more games.`);
+}
+let timer;
+async function refresh() {
+  clearTimeout(timer);
+  let busy = false;
+  try {
+    const runs = await ask("runs"); $("lost").hidden = true;
+    busy = runs.some(run => run.state === "queued" || run.state === "running");
+    for (const [id, card] of cards) if (!runs.some(run => run.id === id)) { card.box.remove(); cards.delete(id); }
+    for (const run of [...runs].reverse()) {   // the newest, on top
+      const text = JSON.stringify(run); let card = cards.get(run.id);
+      if (!card) { card = newCard(run); cards.set(run.id, card); $("runs").prepend(card.box); }
+      if (card.text !== text) { card.text = text; drawCard(card, run); }
+    }
+    $("empty").hidden = runs.length > 0;
+  } catch (error) { console.warn(error); $("lost").hidden = false; }
+  clearTimeout(timer); timer = setTimeout(refresh, busy ? 700 : 4000);
+}
+(async () => {
+  try { options = await ask("options"); } catch { $("lost").hidden = false; return; }
+  for (const [name, title, help] of FIELDS) {
+    const label = html("label", "", $("fields"), title), input = html("input", "", label), [min, max] = options.limits[name];
+    Object.assign(input, { id: name, type: "number", min, max, step: name === "think" ? "any" : 1 });
+    if (help) html("small", "", label, help);
+  }
+  fill(options.default, 40); mode(false); refresh();
+})();
+addEventListener("pageshow", event => { if (event.persisted) refresh(); });
+</script>
+</body>
+</html>

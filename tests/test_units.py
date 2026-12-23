@@ -1,10 +1,12 @@
+import asyncio
+
 import pytest
 from catanatron import Color, Game, Player
 from catanatron.models.enums import RESOURCES, Action, ActionRecord, ActionType
 from catanatron.serialization import client_view, state_to_json
 from catanatron.state_functions import player_key
 
-from spade_catan.protocol import Offer
+from spade_catan.protocol import Offer, wait_message
 from spade_catan.referee import public_record, settle_trade
 from spade_catan.strategies import HeuristicStrategy, one
 from spade_catan.view import GameView
@@ -146,3 +148,17 @@ def test_heuristic_takes_the_cheapest_proposal(game):
     }
     chosen = HeuristicStrategy().choose_proposal(view_of(game, color), proposals)
     assert chosen == b
+
+
+async def test_a_killed_behaviour_leaves_its_loops():
+    """receive() does not wait then: a loop until a deadline would block everybody."""
+
+    class Killed:
+        async def receive(self, timeout):
+            return None
+
+        def is_killed(self):
+            return True
+
+    with pytest.raises(asyncio.CancelledError):
+        await wait_message(Killed(), 5)

@@ -26,7 +26,7 @@ spade-catan = "spade_catan.__main__:main"
 
 [tool.setuptools]
 packages = ["spade_catan"]
-package-data = { spade_catan = ["board.html", "bdi_player.asl"] }
+package-data = { spade_catan = ["board.html", "lobby.html", "bdi_player.asl"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

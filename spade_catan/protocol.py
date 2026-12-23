@@ -19,11 +19,13 @@ Two conversations, told apart by the ``protocol`` metadata of the messages:
 how it reached its last answer. The referee and the other players never see it.
 """
 
+import asyncio
 import json
 from dataclasses import dataclass
 from typing import Any
 
 from catanatron.models.enums import RESOURCES
+from spade.behaviour import CyclicBehaviour
 from spade.message import Message
 from spade.template import Template
 
@@ -48,6 +50,17 @@ def reply_to(msg: Message, performative: str, body: dict[str, Any]) -> Message:
     reply.set_metadata("performative", performative)
     reply.body = json.dumps(body)
     return reply
+
+
+async def wait_message(behaviour: CyclicBehaviour, timeout: float) -> Message | None:
+    """``receive()``, for loops: it ends the behaviour if somebody has killed it.
+
+    A killed behaviour does not wait, so a loop until a deadline would block everybody.
+    """
+    msg = await behaviour.receive(timeout=timeout)
+    if msg is None and behaviour.is_killed():
+        raise asyncio.CancelledError  # as receive() does, if it was already waiting
+    return msg
 
 
 def performative_of(msg: Message) -> str | None:

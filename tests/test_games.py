@@ -168,7 +168,7 @@ async def test_board(xmpp, unused_tcp_port):
     assert len(data["layout"]["tiles"]) == 19
     assert len(data["frames"]) == len(board.frames) - 10
     assert data["result"]["winning_color"] == result.winner
-    embedded = board.replay().split("const SAVED = ")[1].split(";\nconst LAND")[0]
+    embedded = board.replay().split("const SAVED = ")[1].split(";\nconst LOBBY")[0]
     assert json.loads(embedded)["frames"] == board.frames
 
     # each trade comes with the negotiation that led to it

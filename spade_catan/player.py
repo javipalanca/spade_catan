@@ -21,6 +21,7 @@ from .protocol import (
     performative_of,
     reply_to,
     template,
+    wait_message,
 )
 from .strategies import Strategy
 from .view import GameView
@@ -271,7 +272,7 @@ class Negotiation(OneShotBehaviour):
         clock = asyncio.get_running_loop().time
         deadline = clock() + self.timeout
         while pending and (left := deadline - clock()) > 0:
-            msg: Message | None = await self.receive(timeout=left)
+            msg: Message | None = await wait_message(self, left)
             color = self.agent.color_of(msg.sender) if msg else None
             if color in pending:
                 pending.discard(color)
