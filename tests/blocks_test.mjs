@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const [, , module, program] = process.argv;
 const { add, always, denied, literal, move, parse, plan, remove, replace, write } = await import(pathToFileURL(module));
-const text = readFileSync(program, "utf8"), all = parse(text), of = (name, now = text) => parse(now).filter(x => x.group === name);
+const text = readFileSync(program, "utf8").replaceAll("\r\n", "\n"), all = parse(text), of = (name, now = text) => parse(now).filter(x => x.group === name);
 
 // everything is found, in its place
 assert.deepEqual([...new Set(all.map(x => x.kind))], ["fact", "rule", "plan"]);
@@ -38,6 +38,12 @@ const moved = move(text, items, 3, 0);
 assert.deepEqual(of("+!decide/0", moved).map(x => x.core), [3, 0, 1, 2].map(i => items[i].core));
 assert.equal(move(moved, of("+!decide/0", moved), 0, 3), text);
 assert.equal(remove(text, items[0]).length, text.length - items[0].core.length - 1);
+
+// also with the ends of line of Windows
+const crlf = text.replaceAll("\n", "\r\n"), there = of("+!decide/0", crlf);
+assert.deepEqual(parse(crlf).map(x => [x.kind, x.line, x.note]), all.map(x => [x.kind, x.line, x.note]));
+assert.equal(remove(crlf, there[0]), remove(text, items[0]).replaceAll("\n", "\r\n"));
+assert.equal(move(crlf, there, 3, 0), moved.replaceAll("\n", "\r\n"));
 
 // a new one goes before that which always applies
 const added = of("+!decide/0", add(text, items, "+!decide : rich <- .play(end_turn)."));
