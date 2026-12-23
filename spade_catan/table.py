@@ -4,7 +4,8 @@ import asyncio
 import importlib
 import importlib.util
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "heuristic": HeuristicStrategy,
 }
 KINDS = (*STRATEGIES, "bdi", "llm", "human")
+_folders: set[str] = set()  # those of the files that were loaded
 
 #: Makes a player from its JID, its password and the JID of the referee.
 PlayerFactory = Callable[..., PlayerAgent]
@@ -123,17 +125,40 @@ def _load(place: str) -> Any:
     name = f"spade_catan_player_{abs(hash(path)):x}"
     if name in sys.modules:
         return sys.modules[name]
-    if str(path.parent) not in sys.path:
-        sys.path.append(str(path.parent))  # it may import its neighbours
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:
-        spec.loader.exec_module(module)
+        with _neighbours(str(path.parent)):
+            spec.loader.exec_module(module)
     except BaseException:
         del sys.modules[name]
         raise
     return module
+
+
+@contextmanager
+def _neighbours(folder: str) -> Iterator[None]:
+    """A file may import those of its folder, not their namesakes of another one."""
+    if folder not in sys.path:
+        sys.path.append(folder)
+        _folders.add(folder)
+    others = _folders - {folder}
+    path = list(sys.path)
+    hidden = {
+        name: module
+        for name, module in sys.modules.items()
+        if str(Path(getattr(module, "__file__", None) or "").parent) in others
+    }
+    for name in hidden:
+        del sys.modules[name]
+    sys.path[:] = [place for place in path if place not in others]
+    try:
+        yield
+    finally:
+        sys.path += [place for place in path if place in others]
+        for name, module in hidden.items():
+            sys.modules.setdefault(name, module)
 
 
 async def play_game(

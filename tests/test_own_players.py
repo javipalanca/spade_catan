@@ -135,3 +135,18 @@ def test_the_whole_path(folder):
     assert player_factory(f"{folder / 'own_players.py'}:Agent").__name__ == "Agent"
     with pytest.raises(ValueError, match=r"cannot load Mine from C:.nowhere.mine\.py"):
         player_factory("C:\\nowhere\\mine.py:Mine")
+
+
+def test_namesakes_of_another_folder(tmp_path):
+    for folder in ("one", "two"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "base.py").write_text(
+            "from spade_catan import RandomStrategy\n"
+            f"class Base(RandomStrategy): style = '{folder}'\n"
+        )
+        (tmp_path / folder / "mine.py").write_text(
+            "from base import Base\nclass Mine(Base): style = Base.style\n"
+        )
+    for folder in ("one", "two"):
+        make = player_factory(f"{tmp_path / folder / 'mine.py'}:Mine")
+        assert make("a@localhost", "", "b@localhost").style == folder
