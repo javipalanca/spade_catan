@@ -38,6 +38,8 @@ class BDIPlayer(PlayerAgent, BDIAgent):
         **kwargs: Any,
     ) -> None:
         self.reasoning_timeout = reasoning_timeout
+        if Path(asl) != PROGRAM:
+            self.style = f"bdi {Path(asl).stem}"
         self._outcome: asyncio.Future[tuple[str, str]] | None = None
         super().__init__(
             jid, password, referee, HeuristicStrategy(), asl=str(asl), **kwargs

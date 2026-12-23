@@ -21,7 +21,14 @@ class Strategy(ABC):
     """Subclass it to write a player. By default it does not trade."""
 
     #: How this kind of player is called in the board and in the comparisons.
-    style = "custom"
+    #: By default, the name of the class.
+    style = "Strategy"
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # not inherited: else a variant would be counted together with the original
+        if "style" not in vars(cls):
+            cls.style = cls.__name__
 
     def __init__(self) -> None:
         self.notes: list[Note] = []

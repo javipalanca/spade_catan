@@ -38,6 +38,12 @@ class PlayerAgent(Agent):
     To think asynchronously (an LLM, a remote planner...), override ``decide``.
     """
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # as in Strategy: a subclass is another kind of player
+        if "style" not in vars(cls):
+            cls.style = cls.__name__
+
     def __init__(
         self,
         jid: str,

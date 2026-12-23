@@ -32,6 +32,7 @@ async def compare(args: argparse.Namespace) -> None:
         seed=args.seed or 0,
         progress=lambda i: print(f"\r{i}/{args.games} games", end="", file=sys.stderr),
         vps_to_win=args.vps,
+        max_trades_per_turn=0 if args.no_trade else args.trades,
         port=args.port,
         **timeouts(args),
     )
@@ -44,7 +45,7 @@ async def compare(args: argparse.Namespace) -> None:
 
 def timeouts(args: argparse.Namespace) -> dict[str, float]:
     """Models think slowly: everybody waits longer if one plays."""
-    slow = any(spec.startswith("llm") for spec in args.players)
+    slow = any(spec.partition(":")[0] == "llm" for spec in args.players)
     return {
         "decision_timeout": args.think or (120.0 if slow else 5.0),
         "negotiation_timeout": args.think / 3 if args.think else 40.0 if slow else 1.0,
@@ -68,7 +69,7 @@ async def play(args: argparse.Namespace) -> None:
             [args.factory(spec) for spec in args.players],
             seed=seed,
             vps_to_win=args.vps,
-            max_trades_per_turn=0 if args.no_trade else 3,
+            max_trades_per_turn=0 if args.no_trade else args.trades,
             watchers=watchers,
             port=args.port,
             **timeouts(args),
@@ -112,8 +113,12 @@ async def referee(args: argparse.Namespace) -> None:
         args.jid,
         args.password,
         dict(zip(COLORS, args.players)),
+        spectators=tuple(args.board),
+        hand_viewers=tuple(args.board),
         seed=args.seed,
         vps_to_win=args.vps,
+        max_trades_per_turn=0 if args.no_trade else args.trades,
+        decision_timeout=args.think or 5.0,
         port=args.port,
     )
     await agent.start()
@@ -125,15 +130,40 @@ async def referee(args: argparse.Namespace) -> None:
 
 async def player(args: argparse.Namespace) -> None:
     make = args.factory(args.kind)
-    agent = make(args.jid, args.password, args.referee, port=args.port)
+    agent = make(
+        args.jid,
+        args.password,
+        args.referee,
+        negotiation_timeout=args.think / 3 if args.think else 1.0,
+        mind_readers=args.board,
+        port=args.port,
+    )
     await agent.start()
     await spade.wait_until_finished(agent)
     print(f"I was {agent.color}; the winner is {agent.winner}")
 
 
+async def board(args: argparse.Namespace) -> None:
+    agent = BoardAgent(
+        args.jid, args.password, args.referee, web_port=args.web, port=args.port
+    )
+    await agent.start()
+    print(f"board in http://localhost:{args.web} (Ctrl+C to quit)", flush=True)
+    await agent.finished.wait()
+    if agent.stats:
+        print(summary(agent.stats), flush=True)
+    if args.export:
+        save_game(agent.snapshot(), args.export)
+        print(f"game saved in {args.export}", flush=True)
+    await spade.wait_until_finished(agent)
+
+
 def player_kind(text: str) -> str:
-    if text.partition(":")[0] not in KINDS:
-        raise argparse.ArgumentTypeError(f"{text!r} is not one of {', '.join(KINDS)}")
+    if text.partition(":")[0] != "llm":  # its model may come in another option
+        try:
+            player_factory(text)
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(str(error)) from None
     return text
 
 
@@ -144,7 +174,7 @@ def player_list(text: str) -> list[str]:
     return kinds
 
 
-def main() -> None:
+def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="spade-catan", description=__doc__)
     parser.add_argument("--port", type=int, default=5222, help="XMPP port")
     parser.add_argument("--verbose", action="store_true")
@@ -155,10 +185,10 @@ def main() -> None:
         "--players",
         type=player_list,
         default=["bdi", "heuristic", "reactive", "random"],
-        help=f"from 2 to 4, separated by commas, of {', '.join(KINDS)} (or llm:MODEL)",
+        help=f"from 2 to 4, separated by commas, of {', '.join(KINDS)}, bdi:FILE.asl, "
+        "llm:MODEL, or your own FILE.py:CLASS",
     )
     cmd.add_argument("--games", type=int, default=1)
-    cmd.add_argument("--no-trade", action="store_true", help="forbid player trades")
     cmd.add_argument("--watch", action="store_true", help="tell what happens")
     cmd.add_argument(
         "--web",
@@ -191,7 +221,22 @@ def main() -> None:
     ref.add_argument("jid")
     ref.add_argument("password")
     ref.add_argument("players", nargs="+", metavar="player_jid")
+    ref.add_argument(
+        "--board",
+        action="append",
+        default=[],
+        metavar="JID",
+        help="a board, which will see the cards of everybody",
+    )
     ref.set_defaults(run=referee)
+
+    page = commands.add_parser("board", help="only the board (needs a server)")
+    page.add_argument("jid")
+    page.add_argument("password")
+    page.add_argument("referee", metavar="referee_jid")
+    page.add_argument("--web", type=int, default=8000, metavar="PORT")
+    page.add_argument("--export", type=Path, metavar="FILE", help="as in play")
+    page.set_defaults(run=board)
 
     many = commands.add_parser("compare", help="many games, to compare players")
     many.add_argument(
@@ -204,11 +249,15 @@ def main() -> None:
     many.add_argument("--csv", type=Path, metavar="FILE", help="save each game")
     many.set_defaults(run=compare)
 
-    for sub in (cmd, many):
-        sub.add_argument(
-            "--think", type=float, metavar="SECONDS", help="time for each decision"
-        )
     for sub in (cmd, ref, many):
+        sub.add_argument(
+            "--trades",
+            type=int,
+            default=3,
+            metavar="N",
+            help="deals that a player may bring to the referee in a turn",
+        )
+        sub.add_argument("--no-trade", action="store_true", help="the same as 0")
         sub.add_argument("--seed", type=int)
         sub.add_argument("--vps", type=int, default=10, help="points to win")
 
@@ -216,8 +265,22 @@ def main() -> None:
     one.add_argument("jid")
     one.add_argument("password")
     one.add_argument("referee", metavar="referee_jid")
-    one.add_argument("--kind", type=player_kind, default="heuristic")
+    one.add_argument(
+        "--kind", type=player_kind, default="heuristic", help="as each of --players"
+    )
+    one.add_argument(
+        "--board",
+        action="append",
+        default=[],
+        metavar="JID",
+        help="a board, which will be told how it reasons",
+    )
     one.set_defaults(run=player)
+
+    for sub in (cmd, ref, many, one):
+        sub.add_argument(
+            "--think", type=float, metavar="SECONDS", help="time for each decision"
+        )
 
     for sub in (cmd, many, one):
         sub.add_argument(
@@ -232,11 +295,16 @@ def main() -> None:
             help="address of its API (default: SPADE_LLM_BASE_URL)",
         )
 
+    return parser
+
+
+def main() -> None:
+    parser = make_parser()
     args = parser.parse_args()
     if args.command == "view":
         return view(args)
     shows = any(vars(args).get(option) for option in ("web", "replay", "export"))
-    if shows and args.games > 1:
+    if args.command == "play" and shows and args.games > 1:
         parser.error("--web, --replay and --export are for one game, not --games")
     if "llm_model" in args:
         kinds = args.players if "players" in args else [args.kind]

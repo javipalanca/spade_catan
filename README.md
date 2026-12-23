@@ -17,16 +17,33 @@ spade-catan compare --players bdi,heuristic,reactive,random --games 40
 pytest
 ```
 
-`play` runs every agent in one process, where SPADE delivers messages in memory. To
-send them through XMPP, run each agent in its own process (or machine: use the JIDs of
-your server). The referee waits 30 seconds for the players:
+`play` runs every agent in one process. They can also be spread over several, through an
+XMPP server: see [one agent per process](doc/configure-a-game.md#one-agent-per-process).
+
+## Your own agent
+
+```python
+# my_player.py
+from spade_catan import Strategy
+
+class Mine(Strategy):
+    def choose_action(self, view, actions):
+        return actions[0]  # one of the legal moves
+```
 
 ```bash
-spade run --memory
-spade-catan referee ref@localhost pw red@localhost blue@localhost
-spade-catan player red@localhost pw ref@localhost
-spade-catan player blue@localhost pw ref@localhost --kind bdi
+spade-catan play --players my_player.py:Mine,bdi,heuristic --web
 ```
+
+A `bdi:FILE.asl` with your AgentSpeak program works too.
+
+## Documentation
+
+- [Getting started](doc/getting-started.md)
+- [Create an agent](doc/create-an-agent.md): strategies, trades, BDI programs, asynchronous agents
+- [Configure a game](doc/configure-a-game.md): every option of the console
+- [API reference](doc/api.md) and [messages](doc/messages.md)
+- [Study: launching from the web](doc/web-launcher.md)
 
 ## The agents
 
@@ -124,51 +141,14 @@ The tables are `players`, `timeline`, `production`, `dice` and `trades` (see
 saying that one is better. `failures` are the decisions that the referee had to take for
 them. `--csv FILE` saves every game.
 
-## Trades
-
-A FIPA Contract Net between players, that the referee does not see:
-
-```
-player on turn                others                 referee
-      | ---- cfp ---------------> |                      |
-      | <--- propose / refuse --- |   (a proposal may be a counter-offer)
-      | ---- accept-proposal ---> |                      |
-      | <--- inform ------------- |                      |
-      | ---- the agreed trade --------------------------> |
-      |                           | <---- confirm? ----- |
-      |                           | ----- agree -------> |   the cards move
-```
-
-The referee asks the other side, so nobody can invent a deal. A player may break its
-word (`refuse`), and the proposer can see that the trade did not happen.
-
-## Write a player
-
-Subclass `Strategy` (plain functions, no messages):
-
-```python
-class Mine(Strategy):
-    def choose_action(self, view, actions): ...           # one of actions
-    def propose_trade(self, view): ...                    # an Offer, or None
-    def answer_offer(self, view, offer, proposer): ...    # accept, counter or None
-    def choose_proposal(self, view, proposals): ...       # a color, or None
-```
-
-For another BDI player, write another program: `BDIPlayer(..., asl="mine.asl")`. To think
-in any other way, override `PlayerAgent.decide()`, which is asynchronous. It
-is cancelled if the referee stops waiting (`decision_timeout`: 5 seconds by default, 120 if
-an `llm` plays; `--think SECONDS` changes it).
-
 ## Limits
 
 - Only the player on turn starts trades, as in the rules, and `heuristic`
   makes one proposal per turn.
 - Players remember no reputation yet.
 - `--seed` fixes the board and the dice, but not what `random` and `llm` choose.
-- Catanatron is pinned to a commit of its `main` branch: the PyPI release (3.2.1) lacks
-  `Game.playable_actions`.
-
-GPL-3.0, as Catanatron.
+- Catanatron is pinned to a commit of its `main` branch: the PyPI release (3.2.1, of 2022)
+  has no trades between players, nor the views and the checks that the referee uses.
 
 ## License
 

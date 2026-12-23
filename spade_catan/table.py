@@ -1,8 +1,12 @@
 """Sits the agents down and plays a game."""
 
 import asyncio
+import importlib
+import importlib.util
+import sys
 from collections.abc import Callable, Sequence
 from functools import partial
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -30,19 +34,28 @@ PlayerFactory = Callable[..., PlayerAgent]
 def player_factory(
     kind: str, model: str | None = None, base_url: str | None = None
 ) -> PlayerFactory:
-    """``kind`` is one of ``KINDS``, or ``llm:MODEL`` for a model of LiteLLM."""
-    name, _, own_model = kind.partition(":")
-    if name in STRATEGIES:
+    """The players of a kind, which may be:
 
-        def make(jid: str, password: str, referee: str, **kwargs: Any) -> PlayerAgent:
-            strategy = STRATEGIES[name]()  # each player has its own
-            return PlayerAgent(jid, password, referee, strategy, **kwargs)
-
-        return make
+    - one of ``KINDS``;
+    - ``bdi:FILE.asl``, a BDI player with another program;
+    - ``llm:MODEL``, for a model of LiteLLM;
+    - ``FILE.py:CLASS`` or ``MODULE:CLASS``, your own ``Strategy`` or ``PlayerAgent``.
+    """
+    name, _, detail = kind.partition(":")
+    if name in STRATEGIES and not detail:
+        return _with_strategy(STRATEGIES[name])
     if name == "bdi":
-        return BDIPlayer
+        if not detail:
+            return BDIPlayer
+        if not Path(detail).is_file():
+            raise ValueError(f"there is no file {detail}")
+        return partial(BDIPlayer, asl=detail)
     if name != "llm":
-        raise ValueError(f"{kind!r} is not one of {', '.join(KINDS)}")
+        if name in STRATEGIES or not detail:
+            raise ValueError(
+                f"{kind!r} is not one of {', '.join(KINDS)}, nor FILE.py:CLASS"
+            )
+        return _own_player(name, detail)
     try:
         from spade_llm.providers import LLMProvider
 
@@ -51,10 +64,60 @@ def player_factory(
         raise RuntimeError(
             'llm players need spade_llm: pip install "spade_catan[llm]"'
         ) from error
-    model = own_model or model
+    model = detail or model
     if not model:
         raise ValueError("an llm player needs a model")
     return partial(LLMPlayer, provider=LLMProvider(model=model, base_url=base_url))
+
+
+def _with_strategy(strategy: type[Strategy]) -> PlayerFactory:
+    def make(jid: str, password: str, referee: str, **kwargs: Any) -> PlayerAgent:
+        # each player has its own
+        return PlayerAgent(jid, password, referee, strategy(), **kwargs)
+
+    return make
+
+
+def _own_player(place: str, name: str) -> PlayerFactory:
+    """The class ``name`` of a file or a module. This runs its code."""
+    try:
+        cls = getattr(_load(place), name)
+    except Exception as error:  # whatever is wrong in that code
+        raise ValueError(
+            f"cannot load {name} from {place}: {type(error).__name__}: {error}"
+        ) from error
+    if isinstance(cls, type) and issubclass(cls, PlayerAgent):
+        return cls
+    if isinstance(cls, type) and issubclass(cls, Strategy):
+        if cls.__abstractmethods__:
+            missing = ", ".join(sorted(cls.__abstractmethods__))
+            raise ValueError(f"{name} does not define {missing}")
+        return _with_strategy(cls)
+    raise ValueError(f"{name}, in {place}, is not a Strategy nor a PlayerAgent")
+
+
+def _load(place: str) -> Any:
+    if not place.endswith(".py"):
+        if "" not in sys.path and str(Path.cwd()) not in sys.path:
+            sys.path.insert(0, str(Path.cwd()))  # as python -m does
+        return importlib.import_module(place)
+    path = Path(place).resolve()
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    name = f"spade_catan_player_{abs(hash(path)):x}"
+    if name in sys.modules:
+        return sys.modules[name]
+    if str(path.parent) not in sys.path:
+        sys.path.append(str(path.parent))  # it may import its neighbours
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[name]
+        raise
+    return module
 
 
 async def play_game(
