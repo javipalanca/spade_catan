@@ -25,7 +25,11 @@ def wilson(wins: int, games: int, z: float = 1.96) -> tuple[float, float]:
 
 @dataclass
 class Standings:
-    """The results by style: two players of the same style count together."""
+    """The results by style: two players of the same style count together.
+
+    Attributes:
+        results: one ``GameResult`` per game.
+    """
 
     results: list[GameResult] = field(default_factory=list)
 
@@ -50,6 +54,7 @@ class Standings:
         ]
 
     def csv(self) -> str:
+        """``rows()``, as the text of a CSV file."""
         rows = self.rows()
         text = io.StringIO()
         writer = csv.DictWriter(text, rows[0], lineterminator="\n")
@@ -85,6 +90,7 @@ class Standings:
         return sorted(kinds, key=lambda kind: -kind["wins"])
 
     def table(self) -> str:
+        """``summary()``, for a terminal."""
         kinds = self.summary()
         width = max(len("player"), *(len(kind["style"]) for kind in kinds))
         lines = [
@@ -117,8 +123,15 @@ async def compare_players(
 ) -> Standings:
     """Plays ``games`` games, with the options of ``play_game``.
 
-    Players change color in each game, and the engine draws who starts. Each result is
-    added to ``standings`` as soon as the game ends.
+    Players change color in each game, and the engine draws who starts.
+
+    Args:
+        players: the factories, as in ``play_game``.
+        games: how many.
+        seed: of the first game. The next ones use the following numbers.
+        progress: is called with the number of each game that ends.
+        standings: where to add each result, as soon as its game ends.
+        **options: for ``play_game``.
     """
     if games < 1:
         raise ValueError("at least one game")

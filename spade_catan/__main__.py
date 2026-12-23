@@ -3,6 +3,7 @@
 import argparse
 import logging
 import os
+import socket
 import sys
 from collections import Counter
 from functools import partial
@@ -334,6 +335,12 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def in_use(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main() -> None:
     parser = make_parser()
     args = parser.parse_args()
@@ -370,11 +377,18 @@ def main() -> None:
         args.factory = partial(
             player_factory, model=args.llm_model, base_url=args.llm_url
         )
+    embedded = args.command in ("play", "compare", "web")
+    needed = {"--port": [args.port, args.port + 47]} if embedded else {}
+    if vars(args).get("web"):
+        needed["--web"] = [args.web]
+    for option, ports in needed.items():
+        for port in filter(in_use, ports):
+            parser.error(f"the port {port} is in use: choose another with {option}")
     logging.basicConfig(level=logging.WARNING)
     logging.getLogger("spade_catan").setLevel(
         logging.DEBUG if args.verbose else logging.WARNING
     )
-    if args.command in ("play", "compare", "web"):
+    if embedded:
         options = {"client_port": args.port, "server_port": args.port + 47}
         spade.run(args.run(args), True, xmpp_server_options=options)
     else:

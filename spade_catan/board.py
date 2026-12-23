@@ -51,9 +51,21 @@ class BoardAgent(SpectatorAgent):
 
     If one of the players is a person, it plays in this page. Until the game ends the
     page hides then what that person must not see.
+
+    Attributes:
+        frames: every step of the game so far.
+        result: how it ended, or None.
+        stats: the tables of ``game_stats()``, when it is over.
+        human: the JID of the person that plays in this page, if any.
     """
 
     def __init__(self, *args: Any, web_port: int | None = None, **kwargs: Any) -> None:
+        """
+        Args:
+            *args: as in ``SpectatorAgent``.
+            web_port: where to serve the page. None: nowhere.
+            **kwargs: as in ``SpectatorAgent``.
+        """
         super().__init__(*args, **kwargs)
         self.web_port = web_port
         self.layout: dict[str, Any] | None = None

@@ -24,6 +24,8 @@ def chance(total: int) -> float:
 def game_stats(game: dict[str, Any]) -> dict[str, Table]:
     """The tables of a finished game, from the ``snapshot()`` of a ``BoardAgent``.
 
+    Each table is a list of rows, and each row a dict:
+
     - ``players``: one row per player, with everything it did.
     - ``timeline``: how each player was at the end of each turn.
     - ``production``: the cards of each resource that the dice gave to each player.
@@ -209,7 +211,12 @@ def _expected(frame: dict[str, Any], color: str, feeds: dict[int, Any]) -> float
 
 # ----- the file -----
 def save_game(game: dict[str, Any], path: str | Path) -> None:
-    """``game`` is the ``snapshot()`` of a ``BoardAgent``, once the game is over."""
+    """Saves a finished game and its tables as JSON.
+
+    Args:
+        game: the ``snapshot()`` of a ``BoardAgent``, once the game is over.
+        path: the file.
+    """
     if not game["result"]:
         raise ValueError("the game is not over")
     document = {"format": FORMAT, "version": VERSION, **game}
@@ -217,7 +224,14 @@ def save_game(game: dict[str, Any], path: str | Path) -> None:
 
 
 def load_game(path: str | Path) -> dict[str, Any]:
-    """What ``save_game()`` or the page saved. Its tables are in ``["stats"]``."""
+    """Reads what ``save_game()`` or the page saved.
+
+    Returns:
+        The game, as ``snapshot()`` gives it. Its tables are in ``["stats"]``.
+
+    Raises:
+        ValueError: it is not a game of spade_catan.
+    """
     return parse_game(Path(path).read_text(encoding="utf-8"), str(path))
 
 
@@ -237,7 +251,15 @@ def parse_game(text: str, name: str = "the file") -> dict[str, Any]:
 
 
 def save_tables(stats: dict[str, Table], folder: str | Path) -> list[Path]:
-    """One CSV file for each table that has rows."""
+    """Saves one CSV file for each table that has rows.
+
+    Args:
+        stats: the tables, of ``game_stats()`` or ``load_game(...)["stats"]``.
+        folder: where. It is created if it does not exist.
+
+    Returns:
+        The files.
+    """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     saved = []

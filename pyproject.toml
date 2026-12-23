@@ -20,6 +20,19 @@ dependencies = [
 [project.optional-dependencies]
 llm = ["spade_llm>=0.5.0"]
 dev = ["spade_catan[llm]", "pytest", "pytest-asyncio"]
+docs = [
+    "spade_catan[llm]",
+    "mkdocs==1.6.1",
+    "mkdocs-material==9.8.2",
+    "mkdocstrings[python]==1.0.8",
+    "mkdocstrings-python==2.0.11",
+    "pymdown-extensions==12.3",
+]
+
+[project.urls]
+Homepage = "https://spadeagents.eu"
+Repository = "https://github.com/javipalanca/spade_catan"
+Documentation = "https://spadeagents.eu/docs/spade_catan/"
 
 [project.scripts]
 spade-catan = "spade_catan.__main__:main"

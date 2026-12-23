@@ -253,3 +253,24 @@ async def test_the_page_explains(lobby, session):
     async with session.post("/comparisons", json=data) as answer:
         assert answer.status == 400
         assert "never end" in (await answer.json())["error"]
+
+
+def test_the_console_says_which_port_is_busy(monkeypatch, capsys):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        for line, option in (
+            (f"--port {port} play", "--port"),
+            (f"play --web {port}", "--web"),
+        ):
+            words = (
+                ["--port", "46001", *line.split()]
+                if option == "--web"
+                else line.split()
+            )
+            monkeypatch.setattr("sys.argv", ["spade-catan", *words])
+            with pytest.raises(SystemExit):
+                main()
+            error = capsys.readouterr().err
+            assert f"the port {port} is in use" in error and option in error

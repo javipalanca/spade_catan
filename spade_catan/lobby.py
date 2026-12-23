@@ -93,8 +93,17 @@ class LobbyAgent(Agent):
         console: tuple[str, ...] = (),
         **kwargs: Any,
     ) -> None:
-        """``keep`` is how many ended runs are remembered, and ``console`` the options
-        that every equivalent command needs."""
+        """
+        Args:
+            jid: the address of this agent.
+            password: of its XMPP account.
+            kinds: name -> factory of the players that can be chosen.
+            web_port: where to serve the page.
+            at_once: how many games are played at the same time.
+            keep: how many of those that ended are remembered.
+            console: the options that every equivalent command needs.
+            **kwargs: for ``spade.agent.Agent``.
+        """
         super().__init__(jid, password, **kwargs)
         self.kinds = dict(kinds)
         self.web_port = web_port
@@ -125,6 +134,7 @@ class LobbyAgent(Agent):
         await self.web.start(port=self.web_port)
 
     async def stop_runs(self) -> None:
+        """Stops everything that was launched."""
         tasks = [run.task for run in self.runs.values() if run.task]
         for task in tasks:
             task.cancel()
@@ -132,7 +142,7 @@ class LobbyAgent(Agent):
 
     # ----- the games -----
     def launch(self, config: GameConfig, games: int | None = None) -> Run:
-        """One game, or a comparison of ``games``."""
+        """Launches a game, or a comparison of ``games``, without waiting for it."""
         if config.seed is None:  # so that it can be repeated
             seed = random.randrange(1_000_000)
             config = GameConfig(**{**config.to_json(), "seed": seed})

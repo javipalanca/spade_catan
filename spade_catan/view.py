@@ -20,7 +20,17 @@ COSTS = {
 
 
 class GameView:
-    """The state the referee sends to one player: its hand and what is public."""
+    """What a player knows about the game: its cards, and what is public.
+
+    It is new in each decision, and changing it changes nothing in the game.
+
+    Attributes:
+        color: mine.
+        map: the ``CatanMap`` of Catanatron, with the tiles and the ports. It does not
+            change during the game.
+        state: everything, as the referee sends it: the JSON of Catanatron, without the
+            secrets of the others.
+    """
 
     def __init__(self, state: dict[str, Any], color: str, catan_map: CatanMap) -> None:
         self.state = state
@@ -33,18 +43,21 @@ class GameView:
 
     @property
     def hand(self) -> tuple[int, ...]:
+        """My cards: wood, brick, sheep, wheat and ore."""
         return tuple(self._get(f"{r}_IN_HAND") for r in RESOURCES)
 
     @property
     def opponents(self) -> list[str]:
+        """The colors of the others."""
         return [c for c in self.state["colors"] if c != self.color]
 
     def public_points(self, color: str) -> int:
+        """The points of a player that everybody sees."""
         return self._get("VICTORY_POINTS", color)
 
     @property
     def points(self) -> int:
-        """Mine, with the cards that nobody else sees."""
+        """Mine, with the victory point cards that nobody else sees."""
         return self._get("ACTUAL_VICTORY_POINTS")
 
     def rivals(self) -> dict[str, tuple[int, int, int, int]]:
@@ -59,22 +72,30 @@ class GameView:
 
     @property
     def vps_to_win(self) -> int:
+        """The points that win this game."""
         return self.state["game"]["vps_to_win"]
 
     @property
     def turn(self) -> int:
+        """How many turns have ended."""
         return self.state["num_turns"]
 
     @property
     def has_rolled(self) -> bool:
+        """Whether I have rolled the dice in this turn."""
         return self._get("HAS_ROLLED")
 
     @property
     def development_cards_left(self) -> int:
+        """Those that nobody has bought."""
         return sum(self.state["development_listdeck"].values())
 
     def available(self, piece: str) -> int:
-        """Pieces not on the board yet: ROADS, SETTLEMENTS or CITIES."""
+        """My pieces that are not on the board yet.
+
+        Args:
+            piece: ``"ROADS"``, ``"SETTLEMENTS"`` or ``"CITIES"``.
+        """
         return self._get(f"{piece}_AVAILABLE")
 
     @property

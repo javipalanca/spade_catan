@@ -17,6 +17,15 @@ QUIET = {"END_TURN", "DISCARD_RESOURCE"}
 
 
 class SpectatorAgent(Agent):
+    """Follows a game and tells it line by line.
+
+    To do something else with what happens, override ``on_before``, ``on_step`` and
+    ``on_after``. Each receives the body of a message of the referee.
+
+    Attributes:
+        finished: an ``asyncio.Event``, set when the game ends.
+    """
+
     def __init__(
         self,
         jid: str,
@@ -25,6 +34,14 @@ class SpectatorAgent(Agent):
         tell: Callable[[str], None] = print,
         **kwargs: Any,
     ) -> None:
+        """
+        Args:
+            jid: the address of this agent.
+            password: of its XMPP account.
+            referee: the JID of the referee.
+            tell: what to do with each line.
+            **kwargs: for ``spade.agent.Agent``.
+        """
         super().__init__(jid, password, **kwargs)
         self.referee_jid = bare(referee)
         self.tell = tell
@@ -34,6 +51,7 @@ class SpectatorAgent(Agent):
         self.add_behaviour(self.Watch(), self.what_i_hear())
 
     def what_i_hear(self) -> BaseTemplate:
+        """The messages that it listens to."""
         return template(GAME)
 
     class Watch(CyclicBehaviour):
@@ -61,12 +79,14 @@ class SpectatorAgent(Agent):
         """The game is about to start."""
 
     def on_step(self, body: dict[str, Any]) -> None:
+        """Something happened."""
         line = narrate(body["record"])
         if line:
             points = " ".join(f"{c[0]}{p}" for c, p in body["points"].items())
             self.tell(f"[{body['turn']:>3} | {points}] {line}")
 
     def on_after(self, body: dict[str, Any]) -> None:
+        """The game is over. This agent stops, unless you override it."""
         winner = body["winning_color"] or "nobody"
         self.tell(f"{winner} wins after {body['turns']} turns")
         self.submit(self.stop())

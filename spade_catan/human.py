@@ -28,7 +28,8 @@ class Person(Strategy):
 class HumanPlayer(PlayerAgent):
     """Its boards show each question, and send back what the person chooses.
 
-    It is an agent as the others: the referee and the rivals notice no difference.
+    It is an agent as the others: the referee and the rivals notice no difference. It
+    needs at least one board among its ``mind_readers``.
     """
 
     style = "human"
@@ -47,7 +48,18 @@ class HumanPlayer(PlayerAgent):
     async def ask(
         self, about: str, read: Reader, wait: float | None = None, **details: Any
     ) -> Any:
-        """Asks until the answer is right. ``TimeoutError`` after ``wait`` seconds."""
+        """Asks until the answer is right.
+
+        Args:
+            about: the kind of question.
+            read: gives the meaning of an answer, or raises a ``ValueError`` with what is
+                wrong in it.
+            wait: the seconds to answer.
+            **details: what the page needs to ask it.
+
+        Raises:
+            TimeoutError: nobody answered in time.
+        """
         clock = asyncio.get_running_loop().time
         deadline = None if wait is None else clock() + wait
         while True:

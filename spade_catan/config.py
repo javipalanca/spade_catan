@@ -17,7 +17,17 @@ LIMITS = {
 
 @dataclass(frozen=True)
 class GameConfig:
-    """Raises ``ValueError``, with an explanation, if something is not possible."""
+    """What can be chosen of a game: the same from the console and from the web page.
+
+    Raises ``ValueError``, with an explanation, if something is not possible.
+
+    Attributes:
+        players: from 2 to 4 kinds, as in ``--players``.
+        vps: points to win, from 3 to 20.
+        seed: fixes the board and the dice.
+        trades: how many deals a player may close in a turn. 0 forbids them.
+        think: seconds for each decision. None: what these players need.
+    """
 
     players: tuple[str, ...] = PLAYERS
     vps: int = 10
@@ -60,10 +70,12 @@ class GameConfig:
         return config
 
     def check_for_many(self) -> None:
+        """Raises ``ValueError`` if it cannot be a comparison."""
         if "human" in self.players:
             raise ValueError("a human cannot play a comparison: it would never end")
 
     def to_json(self) -> dict[str, Any]:
+        """A dict, as ``from_json()`` takes it."""
         return {**asdict(self), "players": list(self.players)}
 
     def game_options(self) -> dict[str, Any]:

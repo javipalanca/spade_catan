@@ -34,9 +34,16 @@ def bare(jid: Any) -> str:
 
 
 class PlayerAgent(Agent):
-    """Plays one game with a strategy.
+    """The SPADE agent that plays one game with a strategy, and stops when it ends.
 
-    To think asynchronously (an LLM, a remote planner...), override ``decide``.
+    To think asynchronously (a language model, a remote planner...), override ``decide``.
+
+    Attributes:
+        view: the last ``GameView``.
+        color: mine, once the game starts.
+        seats: color -> JID.
+        strategy: how it thinks.
+        winner: the color that won, when the game has ended.
     """
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -55,7 +62,16 @@ class PlayerAgent(Agent):
         mind_readers: Sequence[str] = (),
         **kwargs: Any,
     ) -> None:
-        """``mind_readers`` are the JIDs that are told how it reasons."""
+        """
+        Args:
+            jid: the address of this agent.
+            password: of its XMPP account.
+            referee: the JID of the referee.
+            strategy: how it thinks.
+            negotiation_timeout: the seconds that it waits for the answers to an offer.
+            mind_readers: the JIDs that are told how it reasons, usually those of boards.
+            **kwargs: for ``spade.agent.Agent``, as ``port``.
+        """
         super().__init__(jid, password, **kwargs)
         self.referee_jid = bare(referee)
         self.strategy = strategy
@@ -71,6 +87,7 @@ class PlayerAgent(Agent):
         self._commitments: dict[str, tuple[str, Offer]] = {}  # with whom, what
 
     async def setup(self) -> None:
+        """Adds its behaviours. If you override it, call this one too."""
         self.add_behaviour(self.Play(), template(GAME))
         self.add_behaviour(
             self.AnswerOffers(),
@@ -82,7 +99,19 @@ class PlayerAgent(Agent):
     async def decide(
         self, view: GameView, actions: list[Any], can_trade: bool
     ) -> dict[str, Any]:
-        """The answer to the referee: ``{"action": ...}`` or ``{"trade": ...}``."""
+        """The answer to the referee.
+
+        If it takes too long, it is cancelled and the referee plays for this player.
+
+        Args:
+            view: what I know about the game.
+            actions: every legal move.
+            can_trade: whether a trade can be the answer.
+
+        Returns:
+            ``{"action": action}``, with one of ``actions``, or ``{"trade": trade}``, with
+            what ``negotiate()`` returned.
+        """
         if can_trade:
             offer = self.strategy.propose_trade(view)
             trade = await self.negotiate(offer) if offer else None
@@ -91,15 +120,16 @@ class PlayerAgent(Agent):
         return {"action": self.strategy.choose_action(view, actions)}
 
     async def answer(self, offer: Offer, proposer: str) -> Offer | None:
-        """Somebody wants to trade: see ``Strategy.answer_offer``."""
+        """Somebody wants to trade: as ``Strategy.answer_offer``, with ``self.view``."""
         return self.strategy.answer_offer(self.view, offer, proposer)
 
     async def choose(self, offer: Offer, proposals: dict[str, Offer]) -> str | None:
-        """The answers to my ``offer``: see ``Strategy.choose_proposal``."""
+        """The answers to my ``offer``: as ``Strategy.choose_proposal``."""
         return self.strategy.choose_proposal(self.view, proposals)
 
     @property
     def style(self) -> str:
+        """The kind of player: that of its strategy, or the name of a subclass."""
         return self.strategy.style
 
     async def _share(self, about: str, decision: str | None = None) -> None:
@@ -110,13 +140,18 @@ class PlayerAgent(Agent):
             await self.send(make_message(jid, MIND, "inform", decision or "", body))
 
     async def negotiate(self, offer: Offer) -> dict[str, Any] | None:
-        """Asks the other players. The agreed trade, or None."""
+        """Asks the other players, in my turn.
+
+        Returns:
+            The agreed trade, for ``decide`` to return it, or None.
+        """
         negotiation = Negotiation(offer, self.negotiation_timeout)
         self.add_behaviour(negotiation, template(TRADE, thread=negotiation.thread))
         await negotiation.join()
         return negotiation.agreement
 
     def color_of(self, jid: Any) -> str | None:
+        """Who plays with that JID."""
         return next((c for c, j in self.seats.items() if j == bare(jid)), None)
 
     def _update(self, body: dict[str, Any]) -> None:

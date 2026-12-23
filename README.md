@@ -1,33 +1,47 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/javipalanca/spade/master/docs/assets/images/spade_logo.png" alt="SPADE" width="320">
+</p>
+
 # spade_catan
 
 [![Tests](https://github.com/javipalanca/spade_catan/actions/workflows/tests.yml/badge.svg)](https://github.com/javipalanca/spade_catan/actions/workflows/tests.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0-2f6bff)](LICENSE)
 
-Settlers of Catan played by [SPADE](https://github.com/javipalanca/spade) agents that
-negotiate with each other. [Catanatron](https://github.com/bcollazo/catanatron) only
-provides the rules: every decision is made by an agent, and every trade is agreed
-between agents.
+Settlers of Catan played by [SPADE](https://spadeagents.eu) agents that reason in different ways, negotiate with each
+other and compete. Write yours in twenty lines, and see how it thinks.
+
+![A game: the board, the four players around it with their cards, and how they reasoned](doc/assets/images/board.webp)
+
+- **Your own agents**: a Python class with one method, an AgentSpeak program, or anything that speaks XMPP.
+- **Many ways to reason**: BDI, language models, reactive rules and heuristics at the same table.
+- **Real negotiation**: offers and counter-offers between the agents, without a mediator.
+- **A web page** with every game, the reasoning behind each step and its statistics. You can play too.
+- **Comparisons** of many games, with their margin of error.
 
 ## Try it
 
+You need Python 3.11 or later, `git` and [uv](https://docs.astral.sh/uv/)
+([or `pip`](doc/getting-started/installation.md)). No XMPP server: it starts its own.
+
 ```bash
-pip install -e ".[dev]"     # or `uv pip install`, faster: pip is slow to resolve SPADE's dependencies
-spade-catan web                         # launch games from http://localhost:8000
-spade-catan play --web                  # or one from here, and its board there
-spade-catan play --players human,bdi,heuristic --web    # and play yourself
-spade-catan play --replay game.html     # the same page, with the game saved inside
-spade-catan play --watch                # told in the terminal
-spade-catan play --players bdi,bdi,reactive,random --web
-spade-catan compare --players bdi,heuristic,reactive,random --games 40
-pytest
+git clone https://github.com/javipalanca/spade_catan
+cd spade_catan
+uv sync
+uv run spade-catan web
 ```
 
-`play` runs every agent in one process. They can also be spread over several, through an
-XMPP server: see [one agent per process](doc/configure-a-game.md#one-agent-per-process).
+Open <http://localhost:8000>, choose who plays, and launch. Everything can be done from the console too:
+
+```bash
+spade-catan play --web                                  # a game, and its board
+spade-catan play --players human,bdi,heuristic --web    # play yourself
+spade-catan compare --players bdi,heuristic,reactive,random --games 40
+```
 
 ## Your own agent
 
 ```python
-# my_player.py
+# mine.py
 from spade_catan import Strategy
 
 
@@ -37,127 +51,32 @@ class Mine(Strategy):
 ```
 
 ```bash
-spade-catan play --players my_player.py:Mine,bdi,heuristic --web
+spade-catan play --players mine.py:Mine,bdi,heuristic --web
 ```
-
-A `bdi:FILE.asl` with your AgentSpeak program works too.
 
 ## Documentation
 
-- [Getting started](doc/getting-started.md)
-- [Create an agent](doc/create-an-agent.md): strategies, trades, BDI programs, asynchronous agents
-- [Configure a game](doc/configure-a-game.md): every option of the console
-- [API reference](doc/api.md) and [messages](doc/messages.md)
-- [Launch from the web page](doc/web-page.md)
+| | |
+| --- | --- |
+| **Getting started** | [Installation](doc/getting-started/installation.md) · [Your first game](doc/getting-started/first-game.md) · [Your first agent](doc/getting-started/first-agent.md) |
+| **Write an agent** | [Strategies](doc/guides/strategies.md) · [BDI](doc/guides/bdi.md) · [Language models](doc/guides/language-models.md) · [Asynchronous](doc/guides/asynchronous-agents.md) |
+| **Play and compare** | [Compare](doc/guides/compare.md) · [Play yourself](doc/guides/play-yourself.md) · [The board](doc/guides/board.md) · [The web page](doc/guides/web-page.md) · [Saved games](doc/guides/saved-games.md) |
+| **Go further** | [How it works](doc/guides/how-it-works.md) · [From Python](doc/guides/from-python.md) · [One agent per process](doc/guides/distributed.md) |
+| **Look up** | [Command line](doc/reference/cli.md) · [Actions](doc/reference/actions.md) · [Messages](doc/reference/messages.md) · [Troubleshooting](doc/troubleshooting.md) |
 
-## The agents
-
-- **`RefereeAgent`**: the only one with the game. It asks whose turn it is, checks the
-  answer and tells everybody what happened. Each player receives its own hand and what
-  is public. For who does not answer in time, or answers something illegal, it plays a
-  default action.
-- **`PlayerAgent`**: decides with a `Strategy` and trades with the other players.
-- **`SpectatorAgent`**: tells the game.
-- **`LobbyAgent`**: the page where games are launched and compared.
-- **`BoardAgent`**: a spectator with a web page, served by SPADE's own web server. A
-  game lasts a few seconds, so the page plays it at the speed you choose. It also shows
-  the negotiations, which it can only overhear from players in its own process.
-
-## The players
-
-| Kind | How it decides |
-|---|---|
-| `random` | Any legal action |
-| `reactive` | The first condition-action rule that applies: no goals, no memory |
-| `heuristic` | Chooses what to build *in each decision*, and does what brings it closer |
-| `bdi` | Beliefs, desires and intentions, in AgentSpeak: [`bdi_player.asl`](spade_catan/bdi_player.asl), run by [SPADE-BDI](https://github.com/javipalanca/spade_bdi). It *commits* to what it wants to build until it is done or impossible, or something else can be built at once |
-| `llm` | Asks a language model, through [SPADE-LLM](https://github.com/javipalanca/spade_llm) |
-
-They can all sit at the same table. `bdi`, `heuristic` and `reactive` share the code that
-compares *places* (where to build, whom to rob), so the difference between them is how
-they decide *what* to do.
-
-For `llm`, install `.[llm]` and give a [LiteLLM](https://docs.litellm.ai/docs/providers)
-model, with its API key in the environment. `llm:MODEL` sits several models together:
+To read it as a web, with the reference of the classes:
 
 ```bash
-spade-catan play --players llm,bdi --llm-model ollama/llama3.2 --web
-spade-catan compare --players llm:openai/gpt-4o-mini,llm:ollama/llama3.2 --games 10
+uv pip install -e ".[docs]"
+uv run --no-sync mkdocs serve
 ```
 
-A model is asked dozens of times per game: mind the time and the cost.
+## Contributing
 
-## Read their minds
-
-The page of `--web` and `--replay` shows, for each step, how who decided reached its
-decision, and how the others answered its offers. For `bdi` it is the trace of the
-AgentSpeak interpreter: the beliefs that changed, the intention it holds, the plans
-selected (with their line in the program) and the action. For `llm` it is what the
-model says about its reasons, which need not be how it really chose.
-
-The players sit around the board, in the order of play, with their cards, their points and
-what they say when they trade; who plays stands out. The referee shows the hands only to
-its `hand_viewers` (the board, in `play_game`), never to rivals or other spectators. The
-points include the victory point cards that rivals do not see.
-
-In the page, space plays and pauses, and the arrows move one step. `Next trade` jumps to
-the next deal, and the lines behind the slider are the points of each player (the green
-marks are trades). Hover a player to see only its pieces. As in a map, hold the
-wheel of the mouse and move it to tilt and turn the board (or the right button, or
-Shift); the wheel zooms, dragging moves, and a double click goes back. The `3D` button,
-or the key 3, does it without a mouse. The sea is a WebGL shader: without
-WebGL the page draws simple waves, and if the computer is slow it gives up the details by
-itself, before the game slows down. `Very fast` plays without
-animations, as does a system that asks for reduced motion.
-
-Players only tell this to their `mind_readers` (the board), never to their rivals.
-
-## Statistics
-
-When a game ends, the page offers its statistics: a table of the players, how each one was
-turn by turn, the dice, what they gave, and the trades. *Luck* is the cards that the dice
-gave to a player minus those expected with its buildings. `Save the game` downloads
-everything in one JSON file, and `Save the tables` in CSV. Without the page:
-
-```bash
-spade-catan play --export game.json
-spade-catan view game.json                       # the table of players
-spade-catan view game.json --replay game.html    # the page again
-spade-catan view game.json --csv tables/         # one CSV file per table
-```
-
-The file has every step of the game, and its tables are lists of rows:
-
-```python
-import pandas as pd
-from spade_catan import load_game
-
-game = load_game("game.json")
-timeline = pd.DataFrame(game["stats"]["timeline"])
-timeline.pivot(index="turn", columns="player", values="points").plot()
-```
-
-The tables are `players`, `timeline`, `production`, `dice` and `trades` (see
-[`stats.py`](spade_catan/stats.py)).
-
-## Compare
-
-`compare` plays many games, changing colors in each one, and gives the wins with their
-95% interval: if the intervals of two players overlap widely, play more games before
-saying that one is better. `failures` are the decisions that the referee had to take for
-them. `--csv FILE` saves every game.
-
-## Limits
-
-- Only the player on turn starts trades, as in the rules, and `heuristic`
-  makes one proposal per turn.
-- Players remember no reputation yet.
-- `--seed` fixes the board and the dice, but not what `random` and `llm` choose.
-- Catanatron is pinned to a commit of its `main` branch: the PyPI release (3.2.1, of 2022)
-  has no trades between players, nor the views and the checks that the referee uses.
+[How to](doc/about/contributing.md) set it up, run the tests and find your way in the code.
 
 ## License
 
-GPL-3.0, as Catanatron. The pictures of the board (tiles, houses, castles and robber) come
-from [Noto Emoji](https://github.com/googlefonts/noto-emoji), by Google, under the
+GPL-3.0, as [Catanatron](https://github.com/bcollazo/catanatron), which knows the rules of the game. The pictures of the
+board come from [Noto Emoji](https://github.com/googlefonts/noto-emoji), by Google, under the
 [Apache License 2.0](LICENSE-noto-emoji); houses, castles and the robber are modified.

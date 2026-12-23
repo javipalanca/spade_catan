@@ -35,12 +35,24 @@ PlayerFactory = Callable[..., PlayerAgent]
 def player_factory(
     kind: str, model: str | None = None, base_url: str | None = None
 ) -> PlayerFactory:
-    """The players of a kind, which may be:
+    """What makes the players of a kind, for ``play_game()``.
 
-    - one of ``KINDS``;
+    A kind is one of:
+
+    - ``random``, ``reactive``, ``heuristic``, ``bdi``, ``llm`` or ``human``;
     - ``bdi:FILE.asl``, a BDI player with another program;
     - ``llm:MODEL``, for a model of LiteLLM;
     - ``FILE.py:CLASS`` or ``MODULE:CLASS``, your own ``Strategy`` or ``PlayerAgent``.
+      This runs its code.
+
+    Args:
+        kind: one of those.
+        model: the model of ``llm``, if the kind does not say it.
+        base_url: the address of its API, if it is not the usual one.
+
+    Raises:
+        ValueError: there is no such player, or it cannot be loaded.
+        RuntimeError: it is an ``llm`` and SPADE-LLM is not installed.
     """
     name, _, detail = kind.partition(":")
     if name in STRATEGIES and not detail:
@@ -136,9 +148,22 @@ async def play_game(
 ) -> GameResult:
     """Plays a game with all the agents in this process.
 
-    The first player is ``COLORS[0]``, and so on. ``watchers`` make the spectators, from
-    the arguments of ``SpectatorAgent``; boards are told how the players reason
-    and see their cards.
+    It needs an XMPP server in ``port``: ``spade.run(main(), embedded_xmpp_server=True)``
+    starts one. If it is cancelled, it stops all its agents.
+
+    Args:
+        players: from 2 to 4 factories, called as ``make(jid, password, referee,
+            **kwargs)`` to get a ``PlayerAgent``: what ``player_factory()`` returns, a
+            subclass, or a function of yours. The first is RED, and then BLUE, ORANGE
+            and WHITE.
+        seed: fixes the board and the dice.
+        vps_to_win: the points that win.
+        max_trades_per_turn: how many deals a player may bring in a turn.
+        decision_timeout: the seconds for each decision.
+        negotiation_timeout: the seconds that a player waits for the answers to its offer.
+        watchers: factories of spectators, called in the same way. The boards see the
+            cards and the reasoning of everybody, and go on until you stop them.
+        port: of the XMPP server, in ``localhost``.
     """
     run = uuid4().hex[:8]  # new JIDs each game
     referee_jid = f"referee-{run}@localhost"

@@ -18,10 +18,17 @@ Note = dict[str, str]
 
 
 class Strategy(ABC):
-    """Subclass it to write a player. By default it does not trade."""
+    """How a player thinks. Subclass it to write one: only ``choose_action`` is mandatory.
 
-    #: How this kind of player is called in the board and in the comparisons.
-    #: By default, the name of the class.
+    By default it does not trade. There is an object per player and game, so what it
+    keeps in ``self`` is its memory of that game.
+
+    Attributes:
+        style: how this kind of player is called in the board and in the comparisons.
+            By default, the name of the class.
+        notes: the explanations given with ``note()`` in the current decision.
+    """
+
     style = "Strategy"
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -34,30 +41,72 @@ class Strategy(ABC):
         self.notes: list[Note] = []
 
     def note(self, kind: str, text: str) -> None:
-        """Explains the answer that is being thought: a step of the reasoning."""
+        """Explains the answer that is being thought: a step of the reasoning.
+
+        Only the board is told, never the rivals.
+
+        Args:
+            kind: any word, shown beside the text. The page highlights ``goal``,
+                ``intention``, ``plan``, ``action`` and ``error``.
+            text: the explanation.
+        """
         self.notes.append({"kind": kind, "text": text})
 
     @abstractmethod
     def choose_action(self, view: GameView, actions: list[Action]) -> Action:
-        """One of ``actions``."""
+        """The move, each time the referee asks for one.
+
+        Args:
+            view: what I know about the game.
+            actions: every legal move, as ``[color, kind, value]``.
+
+        Returns:
+            One of ``actions``.
+        """
 
     def propose_trade(self, view: GameView) -> Offer | None:
-        """My turn: what to ask the others for (None: nothing)."""
+        """My turn: what to ask the others for.
+
+        It is asked before each ``choose_action`` in which trading is possible.
+
+        Returns:
+            What I give and what I want, or None to ask for nothing.
+        """
         return None
 
     def answer_offer(self, view: GameView, offer: Offer, proposer: str) -> Offer | None:
-        """Somebody asks: the same offer accepts it, another one is a
-        counter-offer, None refuses."""
+        """Another player offers me a trade.
+
+        Args:
+            view: what I know about the game.
+            offer: I would receive ``offer.give`` and pay ``offer.want``.
+            proposer: the color of who offers it.
+
+        Returns:
+            The same offer to accept it, another one as a counter-offer (also seen from
+            the proposer), or None to refuse.
+        """
         return None
 
     def choose_proposal(
         self, view: GameView, proposals: dict[str, Offer]
     ) -> str | None:
-        """The color whose proposal I take (None: nobody's)."""
+        """Whose answer to my offer I take.
+
+        Args:
+            view: what I know about the game.
+            proposals: color -> what that player would accept, which may be a
+                counter-offer.
+
+        Returns:
+            A color, or None to take nobody's.
+        """
         return None
 
 
 class RandomStrategy(Strategy):
+    """Any legal action. It never trades."""
+
     style = "random"
 
     def __init__(self, seed: int | None = None) -> None:

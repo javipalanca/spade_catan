@@ -22,8 +22,8 @@ MEANS = ("PLAY_YEAR_OF_PLENTY", "PLAY_MONOPOLY", "PLAY_ROAD_BUILDING", "MARITIME
 class BDIPlayer(PlayerAgent, BDIAgent):
     """The program decides what to do; ``HeuristicStrategy`` only finds where.
 
-    Its notes are the trace of the AgentSpeak interpreter, not an explanation written
-    afterwards. Give it another program with ``asl``.
+    It is also a ``BDIAgent`` of SPADE-BDI, so its beliefs are in ``self.bdi``. Its notes
+    are the trace of the AgentSpeak interpreter, not an explanation written afterwards.
     """
 
     style = "bdi"
@@ -37,6 +37,15 @@ class BDIPlayer(PlayerAgent, BDIAgent):
         reasoning_timeout: float = 2.0,
         **kwargs: Any,
     ) -> None:
+        """
+        Args:
+            jid: the address of this agent.
+            password: of its XMPP account.
+            referee: the JID of the referee.
+            asl: the file of the AgentSpeak program.
+            reasoning_timeout: the seconds that the program has to answer a goal.
+            **kwargs: for ``PlayerAgent``.
+        """
         self.reasoning_timeout = reasoning_timeout
         if Path(asl) != PROGRAM:
             self.style = f"bdi {Path(asl).stem}"
@@ -48,6 +57,7 @@ class BDIPlayer(PlayerAgent, BDIAgent):
 
     # ----- the actions of the program -----
     def add_custom_actions(self, actions: asp.Actions) -> None:
+        """The actions that answer a goal. Override it to add yours, and call this one."""
         for name, arity in (
             (".play", 1),
             (".negotiate", 1),
@@ -67,7 +77,11 @@ class BDIPlayer(PlayerAgent, BDIAgent):
         return action
 
     async def reason(self, goal: str, *args: str) -> tuple[str, ...]:
-        """Adopts a goal and waits for the action that the program answers with."""
+        """Adopts a goal and waits for the action that the program answers with.
+
+        Returns:
+            The name of the action and its arguments, as ``("play", "roll")``.
+        """
         self._outcome = asyncio.get_running_loop().create_future()
         term = asp.Literal(goal, tuple(asp.Literal(a) for a in args))
         self.bdi_intention_buffer.append(

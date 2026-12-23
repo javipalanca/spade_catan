@@ -93,7 +93,11 @@ def template(protocol: str, performative: str | None = None, thread: str | None 
 class Offer:
     """A trade, always from the side of the player whose turn it is.
 
-    ``give`` and ``want`` are amounts in the order of ``RESOURCES``.
+    It is immutable, and two equal offers are ``==``.
+
+    Attributes:
+        give: what that player gives: five amounts, of wood, brick, sheep, wheat and ore.
+        want: what it receives.
     """
 
     give: tuple[int, ...]
@@ -105,11 +109,15 @@ class Offer:
         return self.give + self.want
 
     def to_json(self) -> dict[str, list[int]]:
+        """As it travels in the messages: ``{"give": [...], "want": [...]}``."""
         return {"give": list(self.give), "want": list(self.want)}
 
     @classmethod
     def from_json(cls, data: Any) -> "Offer | None":
-        """The offer, or None if ``data`` is not a legal one."""
+        """The offer, or None if ``data`` is not a legal one.
+
+        Neither side can be empty, and a resource cannot be on both.
+        """
         if not isinstance(data, dict):
             return None
         sides = []

@@ -1,7 +1,8 @@
 # Messages
 
-You do not need this page to write a player with `Strategy` or `PlayerAgent`. It is for
-those who write an agent from scratch: any XMPP client can play, in any language.
+This page is for those who write an agent from scratch: any XMPP client can play, in any language. You do not need it to
+write a player with [`Strategy` or `PlayerAgent`](players.md). [How it works](../guides/how-it-works.md) has the same
+conversations, drawn.
 
 The body of every message is JSON. Two metadata tell what it is: `protocol` and
 `performative` (as in FIPA). **Answer with the same `thread`, `protocol` and metadata**,
@@ -26,7 +27,7 @@ answer, for 30 seconds.
 ```
 
 `map` is the board, which will not change, and `state`
-[what you know](api.md#gameview). Both are JSON of Catanatron.
+[what you know](game-view.md#the-state). Both are JSON of Catanatron.
 
 **`decide`**: your move.
 
@@ -55,7 +56,6 @@ legal, the referee chooses for you.
 otherwise `refuse`, and nothing happens. The body has `with` (who says it), `offer` and
 `negotiation`, the thread of your conversation.
 
-<a id="what-the-referee-tells"></a>
 ### What the referee tells
 
 **`step`**: something happened. `record` is `[action, result]`, without what must not be
@@ -74,15 +74,19 @@ not answer.
 A FIPA Contract Net, that the referee does not see. The one whose turn it is starts it,
 with a new `thread` for each negotiation, and it ends before it answers the `decide`.
 
-```
-player on turn                others                 referee
-      | ---- cfp ---------------> |                      |
-      | <--- propose / refuse --- |   (a proposal may be a counter-offer)
-      | ---- accept-proposal ---> |                      |
-      | <--- inform ------------- |                      |
-      | ---- the agreed trade --------------------------> |
-      |                           | <---- confirm? ----- |
-      |                           | ----- agree -------> |   the cards move
+```mermaid
+sequenceDiagram
+    participant A as Player on turn
+    participant B as Others
+    participant R as Referee
+    A->>B: cfp
+    B-->>A: propose (the same, or a counter-offer), or refuse
+    A->>B: accept-proposal, or reject-proposal
+    B-->>A: inform
+    A->>R: the agreed trade
+    R->>B: confirm?
+    B-->>R: agree
+    Note over R: the cards move
 ```
 
 `cfp` and `propose` carry the offer, and the rest `{}`:
@@ -110,7 +114,7 @@ offer of another).
 
 ## A person that plays: `catan-human`
 
-Between a [`HumanPlayer`](api.md#humanplayer) and its board. The player sends a `request`
+Between a [`HumanPlayer`](players.md#spade_catan.HumanPlayer) and its board. The player sends a `request`
 with a question, in a new `thread`, and the board answers with an `inform` in the same one:
 
 | `about` | The question also has | The answer |
@@ -122,5 +126,4 @@ with a question, in a new `thread`, and the board answers with an `inform` in th
 `seconds` is the time to answer, or `null`. After a wrong answer the player asks again, with
 the reason in `error`. A `cancel` tells that the question is over.
 
-From another program, `GET /game` has the `question`, with its `id`, and `POST /answer`
-takes the answer with that `id`. Under `spade-catan web`, both are in `/games/ID/`.
+The page of the board does this [by HTTP](http.md#the-board).

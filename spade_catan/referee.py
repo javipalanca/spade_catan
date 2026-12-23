@@ -73,19 +73,35 @@ def settle_trade(game: Game, color: Color, partner: Color, offer: Offer) -> None
 
 @dataclass
 class GameResult:
-    winner: str | None = None  # None: nobody won before the turn limit
+    """How a game ended.
+
+    Attributes:
+        winner: the color, or None if nobody won before the turn limit (1000).
+        turns: how many it lasted.
+        points: color -> points.
+        stats: the sum of the counters of ``players``, without ``seconds``.
+        players: color -> its counters: ``decisions``, ``trades`` (those it proposed),
+            ``trades_refused``, ``trades_illegal``, ``timeouts``, ``illegal`` and
+            ``seconds``.
+        styles: color -> kind of player. Only ``play_game()`` knows it.
+    """
+
+    winner: str | None = None
     turns: int = 0
     points: dict[str, int] = field(default_factory=dict)
-    #: decisions, trades, trades_refused, trades_illegal, timeouts, illegal
     stats: Counter = field(default_factory=Counter)
-    #: color -> the same, of that player (trades: those it proposed), and seconds
     players: dict[str, Counter] = field(default_factory=dict)
-    #: color -> kind of player (only play_game() knows it)
     styles: dict[str, str] = field(default_factory=dict)
 
 
 class RefereeAgent(Agent):
-    """Runs one game and leaves its outcome in ``result``."""
+    """The only one with the game: it asks, checks, and tells what happened.
+
+    It runs one game and stops.
+
+    Attributes:
+        result: the ``GameResult``, when the game has ended.
+    """
 
     def __init__(
         self,
@@ -101,9 +117,19 @@ class RefereeAgent(Agent):
         max_trades_per_turn: int = 3,
         **kwargs: Any,
     ) -> None:
-        """``players`` maps colors ("RED", "BLUE"...) to JIDs.
-
-        ``hand_viewers`` are the spectators that also see the cards of everybody.
+        """
+        Args:
+            jid: the address of this agent.
+            password: of its XMPP account.
+            players: color (``"RED"``, ``"BLUE"``, ``"ORANGE"``, ``"WHITE"``) -> JID.
+            spectators: the JIDs that are told what happens.
+            hand_viewers: those of the spectators that also see everybody's cards.
+            seed: fixes the board and the dice.
+            vps_to_win: the points that win.
+            decision_timeout: the seconds that a player has for each decision.
+            join_timeout: the seconds that it waits for the players at the start.
+            max_trades_per_turn: how many deals a player may bring in a turn.
+            **kwargs: for ``spade.agent.Agent``.
         """
         super().__init__(jid, password, **kwargs)
         self.players = {Color[c]: bare(j) for c, j in players.items()}

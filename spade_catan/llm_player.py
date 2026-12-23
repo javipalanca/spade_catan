@@ -57,6 +57,8 @@ class LLMPlayer(PlayerAgent):
 
     With only one option it is not asked. Each question is a new conversation: what it
     remembers is the ``plan`` that it writes for itself.
+
+    It needs the extra ``llm``.
     """
 
     def __init__(
@@ -67,6 +69,14 @@ class LLMPlayer(PlayerAgent):
         provider: BaseLLMProvider,
         **kwargs: Any,
     ) -> None:
+        """
+        Args:
+            jid: the address of this agent.
+            password: of its XMPP account.
+            referee: the JID of the referee.
+            provider: the model, through SPADE-LLM.
+            **kwargs: for ``PlayerAgent``.
+        """
         super().__init__(jid, password, referee, HeuristicStrategy(), **kwargs)
         self.provider = provider
         self.plan = ""
