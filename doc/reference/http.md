@@ -26,6 +26,21 @@ curl http://localhost:8000/games -H "Content-Type: application/json" -d '{"playe
 
 What is sent has to be `application/json`. A mistake is a 400, with the reason in `error`.
 
+### The workshop
+
+With [`--workshop`](../guides/workshop.md). Only the first two answer without the cookie that the key gives.
+
+| | |
+| --- | --- |
+| `GET /workshop?key=KEY` | The page. It gives the cookie. |
+| `GET /workshop/monaco/FILE` | The editor. |
+| `GET /workshop/files` | The files, the players of each one, and the templates. |
+| `GET /workshop/files/NAME` | Its `text` and its `version`. |
+| `POST /workshop/files/NAME` | Creates it, from a `template`, or saves a `text` over the `version` that you know. If there is another, 409. |
+| `POST /workshop/check/NAME` | The mistakes of syntax of a `text`, which is not run. |
+| `POST /workshop/tries` | Tries a `player`, and returns its `id`. |
+| `GET /workshop/tries/ID` | How it went: `state`, `problems`, `output` and `result`. |
+
 ## The board
 
 Of `play --web` and `board`:

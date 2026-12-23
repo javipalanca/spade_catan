@@ -19,6 +19,7 @@ from .referee import GameResult, RefereeAgent
 from .spectator import SpectatorAgent
 from .stats import load_game, save_game, save_tables, summary
 from .table import COLORS, KINDS, play_game, player_factory
+from .workshop import Workshop
 
 
 def show(result: GameResult) -> None:
@@ -101,10 +102,15 @@ async def lobby(args: argparse.Namespace) -> None:
         web_port=args.web,
         at_once=args.at_once,
         console=tuple(console),
+        workshop=args.workshop,
         port=args.port,
     )
     await agent.start()
-    print(f"open http://localhost:{args.web} (Ctrl+C to quit)", flush=True)
+    here = f"http://localhost:{args.web}"
+    print(f"open {here} (Ctrl+C to quit)", flush=True)
+    if args.workshop:
+        print(f"write agents in {here}{agent.workshop_path}", flush=True)
+        print("that address lets run code in this computer: do not share it")
     await spade.wait_until_finished(agent)
 
 
@@ -244,6 +250,13 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="games that are played at the same time: the others wait",
     )
+    web.add_argument(
+        "--workshop",
+        nargs="?",
+        const="my_agents",
+        metavar="FOLDER",
+        help="write agents in the page, kept in this folder (default my_agents)",
+    )
     web.set_defaults(run=lobby)
 
     old = commands.add_parser("view", help="a game saved with --export or in the page")
@@ -351,6 +364,11 @@ def main() -> None:
         parser.error("--web, --replay and --export are for one game, not --games")
     if args.command == "web" and args.at_once < 1:
         parser.error("--at-once must be 1 or more")
+    if args.command == "web" and args.workshop:
+        try:
+            args.workshop = Workshop(args.workshop)
+        except ValueError as error:
+            parser.error(str(error))
     if args.command in ("play", "compare", "referee"):
         kinds = args.players if args.command != "referee" else PLAYERS
         trades = 0 if args.no_trade else args.trades

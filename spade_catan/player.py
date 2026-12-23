@@ -46,6 +46,8 @@ class PlayerAgent(Agent):
         winner: the color that won, when the game has ended.
     """
 
+    _thinking: asyncio.Task[None] | None = None  # also if it could not be made
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # as in Strategy: a subclass is another kind of player
@@ -82,7 +84,6 @@ class PlayerAgent(Agent):
         self.view: GameView | None = None
         self.winner: str | None = None
         self._map: Any = None
-        self._thinking: asyncio.Task[None] | None = None
         self._answers: dict[str, Offer] = {}  # negotiation -> what I proposed
         self._commitments: dict[str, tuple[str, Offer]] = {}  # with whom, what
 

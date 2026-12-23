@@ -16,7 +16,7 @@ main { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); ga
 header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: #fff; }
 h1 { margin: 0; font-size: 28px; line-height: 1.15; }
 header p { margin: 0 auto 0 0; }
-header button { color: var(--ink); }
+header button, header .button { color: var(--ink); }
 h2 { margin: 0 0 12px; font-size: 18px; }
 .panel { background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgb(9 42 54 / .22); padding: 18px 20px; }
 button, select, input, .button { font: inherit; color: inherit; border: 0; border-radius: 9px; height: 40px; padding: 0 12px; background: var(--well); }
@@ -78,7 +78,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; overflow-wra
 <body>
 <main>
   <header><h1>Catan, played by agents</h1><p>Seat the players, launch, and watch how they think.</p>
-    <button id="open">Open a saved game</button><input id="file" type="file" accept=".json,application/json" hidden></header>
+    <a class="button" href="workshop">Write an agent</a><button id="open">Open a saved game</button><input id="file" type="file" accept=".json,application/json" hidden></header>
   <p id="lost" class="lost" role="alert" hidden>The program does not answer. Is it still running in the terminal?</p>
   <form id="form" class="panel" novalidate>
     <div class="tabs"><button type="button" id="one" aria-pressed="true">One game</button><button type="button" id="many" aria-pressed="false">Compare players</button></div>
@@ -304,9 +304,14 @@ async function refresh() {
     Object.assign(input, { id: name, type: "number", min, max, step: name === "think" ? "any" : 1 });
     if (help) html("small", "", label, help);
   }
+  const mine = new URLSearchParams(location.search).get("player");   // from the workshop
+  if (options.kinds.includes(mine)) options.default.players = [mine, "bdi", "heuristic"].filter(kind => options.kinds.includes(kind));
   fill(options.default, 40); mode(false); refresh();
 })();
-addEventListener("pageshow", event => { if (event.persisted) refresh(); });
+addEventListener("pageshow", async event => {
+  if (!event.persisted) return;
+  refresh(); options = await ask("options"); drawSeats(seated());   // there may be new agents
+});
 </script>
 </body>
 </html>

@@ -3,6 +3,9 @@
 In this tutorial you will write a player, watch it play, see how it thinks and find out whether it is any good. You do
 not need to know the rules of Catan, or anything about messages: a player is a Python class with one method.
 
+!!! tip "Without leaving the browser"
+    `spade-catan web --workshop` opens [a workshop](../guides/workshop.md) with an editor, where you can do all this too.
+
 ## 1. Sit at the table
 
 Save this as `first.py`, in any folder:

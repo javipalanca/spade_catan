@@ -3,7 +3,8 @@
 import asyncio
 import logging
 import random
-from collections.abc import Mapping
+import secrets
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from importlib.resources import files
 from typing import Any
@@ -16,16 +17,24 @@ from .compare import Standings, compare_players
 from .config import LIMITS, GameConfig
 from .stats import parse_game
 from .table import PlayerFactory, play_game
-from .web import guarded, refuse
+from .web import guarded, read_json, refuse
+from .workshop import TEMPLATES, Conflict, Trial, Workshop, WorkshopError, check, words
+from .workshop import Guard as LoopGuard
 
 logger = logging.getLogger("spade_catan.lobby")
 
 MAX_GAMES = 1000  # of a comparison
 MAX_FILE = 50_000_000  # bytes of a saved game
+#: The editor: https://github.com/microsoft/monaco-editor
+MONACO = {
+    "monaco.js": "text/javascript",
+    "monaco.css": "text/css",
+    "worker.js": "text/javascript",
+}
 
 
 class Run:
-    """Something launched from the page: a game, a comparison, or a saved game."""
+    """Something launched from the page: a game, a comparison, a saved game or a trial."""
 
     def __init__(self, number: int, kind: str, config: GameConfig | None, games: int):
         self.id = str(number)
@@ -39,6 +48,9 @@ class Run:
         self.saved: dict[str, Any] | None = None
         self.standings = Standings()
         self.task: asyncio.Task[None] | None = None
+        self.players: list[PlayerFactory] = []
+        self.trial: Trial | None = None
+        self.problems: list[dict[str, Any]] = []
 
     @property
     def over(self) -> bool:
@@ -78,8 +90,9 @@ class Run:
 class LobbyAgent(Agent):
     """Launches what is asked in its page, only with the given ``kinds`` of player.
 
-    The page cannot give the path of an agent: loading one runs its code, and any web
-    open in the same browser could ask for it.
+    The page cannot give the path of an agent, because loading one runs its code. With a
+    ``workshop`` it can also write agents in that folder and play with them, but only if it
+    was opened with the key of ``workshop_path``.
     """
 
     def __init__(
@@ -91,6 +104,7 @@ class LobbyAgent(Agent):
         at_once: int = 2,
         keep: int = 20,
         console: tuple[str, ...] = (),
+        workshop: Workshop | None = None,
         **kwargs: Any,
     ) -> None:
         """
@@ -102,6 +116,7 @@ class LobbyAgent(Agent):
             at_once: how many games are played at the same time.
             keep: how many of those that ended are remembered.
             console: the options that every equivalent command needs.
+            workshop: the folder whose agents can be written in the page.
             **kwargs: for ``spade.agent.Agent``.
         """
         super().__init__(jid, password, **kwargs)
@@ -109,13 +124,24 @@ class LobbyAgent(Agent):
         self.web_port = web_port
         self.keep = keep
         self.console = console
+        self.workshop = workshop
+        self._guard: LoopGuard | None = None
         self.runs: dict[str, Run] = {}
         self._count = 0
         self._turns = asyncio.Semaphore(at_once)
 
     async def setup(self) -> None:
         get, post = self.web.add_get, self.web.add_post
+        writes = self._with_key
         for add, path, handler in (
+            (get, "/workshop", self._workshop_page),
+            (get, "/workshop/monaco/{name}", self._monaco),
+            (get, "/workshop/files", writes(self._files)),
+            (get, "/workshop/files/{name}", writes(self._read_file)),
+            (post, "/workshop/files/{name}", writes(self._write_file)),
+            (post, "/workshop/check/{name}", writes(self._check_file)),
+            (post, "/workshop/tries", writes(self._launch_trial)),
+            (get, "/workshop/tries/{id}", writes(self._trial)),
             (get, "/", self._page),
             (get, "/options", self._options),
             (get, "/runs", self._runs),
@@ -132,6 +158,14 @@ class LobbyAgent(Agent):
         ):
             add(path, guarded(handler), None, raw=True)
         await self.web.start(port=self.web_port)
+        if self.workshop:
+            self._guard = LoopGuard(self.workshop.folder)
+            self._guard.start(asyncio.get_running_loop())
+
+    async def stop(self, *args: Any, **kwargs: Any) -> None:
+        if self._guard:
+            self._guard.stop()
+        await super().stop(*args, **kwargs)
 
     async def stop_runs(self) -> None:
         """Stops everything that was launched."""
@@ -142,16 +176,23 @@ class LobbyAgent(Agent):
 
     # ----- the games -----
     def launch(self, config: GameConfig, games: int | None = None) -> Run:
-        """Launches a game, or a comparison of ``games``, without waiting for it."""
+        """Launches a game, or a comparison of ``games``, without waiting for it.
+
+        Raises:
+            ValueError: an agent of the workshop cannot be loaded.
+        """
+        mine = {kind for kind in config.players if kind not in self.kinds}
+        kinds = {**self.kinds, **(self.workshop.load(mine) if self.workshop else {})}
         if config.seed is None:  # so that it can be repeated
             seed = random.randrange(1_000_000)
             config = GameConfig(**{**config.to_json(), "seed": seed})
         run = self._new("game" if games is None else "comparison", config, games or 1)
+        run.players = [kinds[kind] for kind in config.players]
         run.task = asyncio.create_task(self._work(run))
         return run
 
     def _new(self, kind: str, config: GameConfig | None, games: int = 1) -> Run:
-        ended = [run.id for run in self.runs.values() if run.over]
+        ended = [r.id for r in self.runs.values() if r.over and r.kind != "trial"]
         for old in ended[: max(len(ended) + 1 - self.keep, 0)]:
             del self.runs[old]
         self._count += 1
@@ -159,7 +200,6 @@ class LobbyAgent(Agent):
         return run
 
     async def _work(self, run: Run) -> None:
-        players = [self.kinds[kind] for kind in run.config.players]
         options = {
             "seed": run.config.seed,
             "port": self.xmpp_port,
@@ -175,10 +215,10 @@ class LobbyAgent(Agent):
                 run.state = "running"
                 if run.kind == "comparison":
                     await compare_players(
-                        players, run.games, standings=run.standings, **options
+                        run.players, run.games, standings=run.standings, **options
                     )
                 else:
-                    await play_game(players, watchers=[board], **options)
+                    await play_game(run.players, watchers=[board], **options)
                     await run.board.stop()
                 run.state = "finished"
         except asyncio.CancelledError:
@@ -195,7 +235,7 @@ class LobbyAgent(Agent):
     async def _options(self, request: web.Request) -> web.Response:
         return web.json_response(
             {
-                "kinds": list(self.kinds),
+                "kinds": self._names(request),
                 "limits": {**LIMITS, "games": (1, MAX_GAMES)},
                 "default": GameConfig().to_json(),
             }
@@ -203,7 +243,11 @@ class LobbyAgent(Agent):
 
     async def _runs(self, request: web.Request) -> web.Response:
         return web.json_response(
-            [run.to_json(self._line(run)) for run in reversed(self.runs.values())]
+            [
+                run.to_json(self._line(run))
+                for run in reversed(self.runs.values())
+                if run.kind != "trial"
+            ]
         )
 
     def _line(self, run: Run) -> str:
@@ -226,7 +270,7 @@ class LobbyAgent(Agent):
                 type(games) is not int or not 1 <= games <= MAX_GAMES
             ):
                 raise ValueError(f"games must be from 1 to {MAX_GAMES}")
-            config = GameConfig.from_json(data, self.kinds)
+            config = GameConfig.from_json(data, self._names(request))
             if games is not None:
                 config.check_for_many()
             return config, games
@@ -242,7 +286,10 @@ class LobbyAgent(Agent):
         config, games = await self._asked(request)
         if (request.path == "/comparisons") != (games is not None):
             raise refuse(web.HTTPBadRequest, "only comparisons have games")
-        run = self.launch(config, games)
+        try:
+            run = self.launch(config, games)
+        except (ValueError, OSError) as error:  # an agent of the workshop
+            raise refuse(web.HTTPBadRequest, str(error)) from None
         return web.json_response({"id": run.id}, status=201)
 
     async def _open(self, request: web.Request) -> web.Response:
@@ -267,6 +314,8 @@ class LobbyAgent(Agent):
 
     async def _stop_run(self, request: web.Request) -> web.Response:
         run = self._run(request)
+        if run.trial:
+            run.trial.stop()
         if run.task and not run.over:
             run.task.cancel()
             await asyncio.wait([run.task])
@@ -275,11 +324,11 @@ class LobbyAgent(Agent):
         return web.json_response({"state": run.state})
 
     async def _board(self, request: web.Request) -> web.Response:
-        self._run(request, "game", "saved")
+        self._run(request, "game", "saved", "trial")
         return web.Response(text=page(lobby="../../"), content_type="text/html")
 
     async def _game(self, request: web.Request) -> web.Response:
-        run = self._run(request, "game", "saved")
+        run = self._run(request, "game", "saved", "trial")
         since = request.query.get("since", "0")
         if not since.isdecimal():
             raise refuse(web.HTTPBadRequest, "since must be a number")
@@ -302,6 +351,140 @@ class LobbyAgent(Agent):
         if not run.standings.results:
             raise refuse(web.HTTPNotFound, "no game has ended yet")
         return download(run.standings.csv(), f"comparison-{run.id}.csv", "text/csv")
+
+    # ----- the workshop -----
+    @property
+    def workshop_path(self) -> str:
+        """The address that opens the workshop, with its key."""
+        return f"/workshop?key={self.workshop.key}" if self.workshop else "/workshop"
+
+    @property
+    def _cookie(self) -> str:  # those of localhost are shared by all its ports
+        return f"spade_catan_{self.web_port}"
+
+    def _may_write(self, request: web.Request) -> bool:
+        given = request.cookies.get(self._cookie) or ""
+        return bool(self.workshop) and secrets.compare_digest(
+            given.encode(), self.workshop.key.encode()
+        )
+
+    def _names(self, request: web.Request) -> list[str]:
+        """The players that this request may use."""
+        mine = self.workshop.kinds() if self._may_write(request) else []
+        return list(dict.fromkeys([*self.kinds, *mine]))
+
+    def _with_key(self, handler: Callable[..., Awaitable[Any]]) -> Any:
+        async def answer(request: web.Request) -> web.StreamResponse:
+            if not self._may_write(request):
+                raise refuse(
+                    web.HTTPForbidden,
+                    "open the workshop with the address that the terminal shows",
+                )
+            try:
+                return await handler(request)
+            except Conflict as error:
+                raise refuse(web.HTTPConflict, str(error)) from None
+            except (WorkshopError, OSError) as error:
+                raise refuse(web.HTTPBadRequest, str(error)) from None
+
+        return answer
+
+    async def _workshop_page(self, request: web.Request) -> web.Response:
+        key, right = request.query.get("key", ""), False
+        if self.workshop:
+            right = secrets.compare_digest(key.encode(), self.workshop.key.encode())
+        ready = right or self._may_write(request)
+        name = "workshop.html" if ready else "workshop-closed.html"
+        text = files(__package__).joinpath(name).read_text(encoding="utf-8")
+        answer = web.Response(text=text, content_type="text/html")
+        answer.headers["Referrer-Policy"] = "no-referrer"
+        if right:
+            answer.set_cookie(self._cookie, key, httponly=True, samesite="Strict")
+        return answer
+
+    async def _monaco(self, request: web.Request) -> web.Response:
+        name = request.match_info["name"]
+        if name not in MONACO:
+            raise refuse(web.HTTPNotFound, "there is no such file")
+        return web.Response(
+            body=files(__package__).joinpath("monaco", name).read_bytes(),
+            content_type=MONACO[name],
+            charset="utf-8",
+            headers={"Cache-Control": "max-age=3600"},
+        )
+
+    async def _files(self, request: web.Request) -> web.Response:
+        return web.json_response(
+            {
+                "folder": str(self.workshop.folder),
+                "files": self.workshop.files(),
+                "templates": [
+                    {"id": name, "title": title, "ends": source.rpartition(".")[2]}
+                    for name, (title, source) in TEMPLATES.items()
+                ],
+                "words": words(),
+            }
+        )
+
+    async def _read_file(self, request: web.Request) -> web.Response:
+        return web.json_response(self.workshop.read(request.match_info["name"]))
+
+    async def _write_file(self, request: web.Request) -> web.Response:
+        """A new file, with a ``template``, or a ``text`` over a known ``version``."""
+        name, data = request.match_info["name"], await read_json(request)
+        if "template" in data:
+            return web.json_response(
+                self.workshop.create(name, str(data["template"])), status=201
+            )
+        text, known = data.get("text"), data.get("version")
+        if not isinstance(text, str):
+            raise WorkshopError("there is no text")
+        return web.json_response(self.workshop.write(name, text, known))
+
+    async def _check_file(self, request: web.Request) -> web.Response:
+        text = (await read_json(request)).get("text")
+        if not isinstance(text, str):
+            raise WorkshopError("there is no text")
+        return web.json_response({"problems": check(request.match_info["name"], text)})
+
+    async def _launch_trial(self, request: web.Request) -> web.Response:
+        kind = (await read_json(request)).get("player")
+        if kind not in self.workshop.kinds():
+            raise WorkshopError(f"{kind!r} is not a player of the workshop")
+        for old in [run for run in self.runs.values() if run.kind == "trial"]:
+            old.trial.stop()  # only the last one matters
+            del self.runs[old.id]
+        run = self._new("trial", None)
+        run.trial = Trial(self.workshop, kind, self.xmpp_port)
+        run.state = "running"
+        run.task = asyncio.create_task(self._try(run))
+        return web.json_response({"id": run.id}, status=201)
+
+    async def _try(self, run: Run) -> None:
+        try:
+            report = await asyncio.to_thread(run.trial.run)
+            run.problems, run.saved = report["problems"], report["game"]
+            run.state = "finished"
+        except asyncio.CancelledError:
+            run.trial.stop()
+            run.state = "stopped"
+        except Exception as error:
+            logger.warning("the trial %s failed", run.id, exc_info=True)
+            run.state, run.error = "failed", f"{type(error).__name__}: {error}"
+
+    async def _trial(self, request: web.Request) -> web.Response:
+        run = self._run(request, "trial")
+        game = run.saved or {}
+        return web.json_response(
+            {
+                "state": run.state,
+                "error": run.error,
+                "problems": run.problems,
+                "output": run.trial.output,
+                "result": game.get("result"),
+                "styles": game.get("styles"),
+            }
+        )
 
 
 def download(text: str, name: str, kind: str) -> web.Response:

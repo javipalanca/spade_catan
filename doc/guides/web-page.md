@@ -23,17 +23,18 @@ take its options to the form again, or download it: a game as a web page that ne
 
 ## Your own agents
 
-Give them when you start the program, and they appear in the list of players:
+[The agent workshop](workshop.md) lets you write them in the page. Those that you already have can be given when you start
+the program, and they appear in the list of players:
 
 ```bash
 spade-catan web --agents my_player.py:Builder,bdi:settler.asl,llm:ollama/llama3.2
 ```
 
-The code is read at the start. If you change it, start the program again.
+The code of `--agents` is read at the start. If you change it, start the program again.
 
 ??? question "Why not choose the file in the page?"
-    Loading an agent runs its code. If the page could do it, any other web open in your browser could try to ask for it
-    too.
+    Loading an agent runs its code. If the page could load any file, any other web open in your browser could try to ask
+    for it too. The workshop can, but only in its folder and with a key.
 
 ## Good to know
 

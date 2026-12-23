@@ -11,5 +11,7 @@ It is made with:
 - [Noto Emoji](https://github.com/googlefonts/noto-emoji), by Google, for the pictures of the board, under the
   [Apache License 2.0](https://github.com/javipalanca/spade_catan/blob/main/LICENSE-noto-emoji). The houses, the castles
   and the robber are modified.
+- [Monaco Editor](https://github.com/microsoft/monaco-editor), by Microsoft, which is the editor of the workshop, under the
+  [MIT License](https://github.com/javipalanca/spade_catan/blob/main/spade_catan/monaco/LICENSE).
 
 CATAN is a trademark of its owners. This project is not affiliated with them.

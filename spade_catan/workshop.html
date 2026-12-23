@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent workshop</title>
+<link rel="stylesheet" href="workshop/monaco/monaco.css">
+<style>
+:root { --sea: #2f8198; --paper: #fbf8ef; --well: #efe9da; --ink: #1b2a31; --soft: #5b686d; --line: #ddd5c2; --bad: #b3261e; --good: #1d6b3f; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; color: var(--ink); font: 15px/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--sea) radial-gradient(120% 90% at 20% 0, #58a7b6, transparent 60%) fixed; }
+main { display: grid; grid-template: auto minmax(0, 1fr) / 210px minmax(0, 1fr) 350px; gap: 14px; height: 100%; padding: 14px 18px 18px; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: #fff; }
+h1 { margin: 0; font-size: 24px; line-height: 1.2; } header p { margin: 0 auto 0 0; overflow-wrap: anywhere; }
+h2 { margin: 0; font-size: 16px; }
+.panel { min-width: 0; min-height: 0; background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgb(9 42 54 / .22); }
+/* not those of the editor */
+:where(header, #side, #bar, #clash, #results, #welcome, dialog) :is(button, select, input, .button) { font: inherit; color: var(--ink); border: 0; border-radius: 9px; height: 38px; padding: 0 12px; background: var(--well); }
+:where(header, #side, #bar, #clash, #results, #welcome, dialog) :is(button, .button) { display: inline-flex; align-items: center; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
+:where(header, #side, #bar, #clash, #results, #welcome, dialog) :is(button, .button):hover { background: #e2d9c3; } :where(header, #side, #bar, #clash, #results, #welcome, dialog) button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid #ef8a17; outline-offset: 2px; }
+:where(header, #side, #bar, #clash, #results, #welcome, dialog) button.go { background: var(--ink); color: #fff; } :where(header, #side, #bar, #clash, #results, #welcome, dialog) button.go:hover { background: #31464f; }
+[hidden] { display: none !important; }
+#side { padding: 14px 10px; overflow-y: auto; }
+#side button { width: 100%; } #files { margin: 8px 0 12px; }
+#files button { background: none; font-weight: 500; height: 34px; overflow: hidden; text-overflow: ellipsis; display: block; text-align: left; }
+#files button:hover { background: var(--well); } #files button[aria-current=true] { background: var(--ink); color: #fff; font-weight: 600; }
+#work { display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+#bar h2 { margin-right: auto; overflow-wrap: anywhere; } #bar small { color: var(--soft); }
+#clash { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #fbe6c6; }
+#clash span { margin-right: auto; }
+#editor { grid-row: 3; min-height: 0; min-width: 0; }
+#welcome { padding: 34px; overflow: auto; grid-row: 1 / -1; } #welcome h2 { font-size: 22px; }
+.templates { display: grid; gap: 8px; margin-top: 16px; max-width: 460px; } .templates button { height: auto; padding: 11px 14px; white-space: normal; text-align: left; }
+#results { padding: 16px 18px; overflow-y: auto; }
+#results h2 { font-size: 18px; margin-bottom: 4px; } #results h3 { margin: 18px 0 6px; font-size: 14px; } #results p { margin: 4px 0; }
+.soft { color: var(--soft); font-size: 14px; } .good { color: var(--good); } .bad { color: var(--bad); }
+.problem { display: block; width: 100%; height: auto; margin-top: 8px; padding: 9px 12px; text-align: left; white-space: normal; font-weight: 500; border-left: 4px solid var(--bad); overflow-wrap: anywhere; }
+.problem b { display: block; font-size: 13px; }
+pre { margin: 6px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; border-radius: 9px; background: var(--ink); color: #e7f1ee; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+summary { cursor: pointer; font-size: 13px; color: var(--soft); margin-top: 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 8px; font-size: 14px; }
+th { font-size: 12.5px; font-weight: 500; color: var(--soft); } th, td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line); } thead th { border: 0; } th:first-child, td:first-child { text-align: left; overflow-wrap: anywhere; }
+dialog { border: 0; border-radius: 14px; padding: 22px 24px; background: var(--paper); color: var(--ink); width: min(440px, 92vw); box-shadow: 0 10px 50px rgb(9 42 54 / .5); }
+dialog::backdrop { background: rgb(10 35 45 / .5); }
+dialog label { display: block; font-weight: 600; font-size: 14px; margin-top: 14px; } dialog input, dialog select { width: 100%; margin-top: 4px; }
+@media (max-width: 1100px) { main { grid-template: auto minmax(420px, 62dvh) auto / 190px minmax(0, 1fr); height: auto; min-height: 100%; } #results { grid-column: 1 / -1; min-height: 180px; } }
+@media (max-width: 640px) { main { grid-template: auto auto minmax(400px, 60dvh) auto / minmax(0, 1fr); padding: 12px; } #side { max-height: 210px; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Agent workshop</h1><p id="folder"></p><a class="button" href="./">All games</a></header>
+  <nav id="side" class="panel" aria-label="Files"><h2>Your agents</h2><div id="files"></div><button id="new">New agent</button></nav>
+  <section id="work" class="panel" aria-label="Editor">
+    <div id="welcome" hidden><h2>Write your first agent</h2><p>Start from one that already plays, change it, and try it.</p><div class="templates" id="templates"></div></div>
+    <div id="bar" hidden><h2 id="name"></h2><small id="state" role="status"></small>
+      <select id="player" aria-label="Which player of this file"></select><button id="save" title="Ctrl+S">Save</button><button id="try" class="go" title="Ctrl+Enter">Try it</button></div>
+    <div id="clash" role="alert" hidden><span id="why"></span><button id="theirs">Open the other</button><button id="mine">Keep mine</button></div>
+    <div id="editor" hidden></div>
+  </section>
+  <aside id="results" class="panel" aria-label="Results" aria-live="polite"></aside>
+</main>
+<dialog id="ask"><form method="dialog" id="create"><h2>New agent</h2>
+  <label>Start from <select id="template"></select></label>
+  <label>File <input id="file" autocomplete="off" spellcheck="false" required></label>
+  <p id="wrong" class="bad" role="alert" hidden></p>
+  <div class="actions"><button class="go">Create</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
+<script type="module">
+import * as monaco from "./workshop/monaco/monaco.js";
+if (location.search) history.replaceState(null, "", "workshop");   // the key is already in a cookie
+self.MonacoEnvironment = { getWorker: () => new Worker("workshop/monaco/worker.js") };
+const $ = id => document.getElementById(id);
+const html = (tag, className, parent, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; parent?.append(node); return node; };
+const count = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`, cap = text => text[0].toUpperCase() + text.slice(1).toLowerCase();
+async function ask(path, body) {
+  let answer;
+  try { answer = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch { throw new Error("The program does not answer. Is it still running in the terminal?"); }
+  const data = await answer.json().catch(() => ({ error: answer.statusText }));
+  if (!answer.ok) throw Object.assign(new Error(data.error), { status: answer.status });
+  return data;
+}
+
+// ----- the languages -----
+let words = { view: [], self: [] };
+const { languages, editor: editors, MarkerSeverity, KeyMod, KeyCode } = monaco;
+languages.register({ id: "python" }); languages.setMonarchTokensProvider("python", monaco.python); languages.setLanguageConfiguration("python", monaco.pythonConf);
+languages.register({ id: "asl" });
+languages.setLanguageConfiguration("asl", { comments: { lineComment: "//", blockComment: ["/*", "*/"] }, brackets: [["(", ")"], ["[", "]"], ["{", "}"]], autoClosingPairs: [{ open: "(", close: ")" }, { open: "[", close: "]" }, { open: '"', close: '"' }] });
+languages.setMonarchTokensProvider("asl", { tokenizer: {
+  root: [[/\/\/.*$/, "comment"], [/\/\*/, "comment", "@comment"], [/"(\\.|[^"\\])*"/, "string"], [/[+-]?!|\?|<-|:-|[&|:;]/, "keyword"], [/\b(not|true|false|div|mod)\b/, "keyword"],
+    [/@\w+/, "annotation"], [/\.[a-z]\w*/, "type.identifier"], [/[A-Z_]\w*/, "variable.name"], [/\d+(\.\d+)?/, "number"], [/[a-z]\w*/, "identifier"]],
+  comment: [[/\*\//, "comment", "@pop"], [/./, "comment"]] } });
+const KINDS = ["ROLL", "END_TURN", "BUILD_SETTLEMENT", "BUILD_CITY", "BUILD_ROAD", "BUY_DEVELOPMENT_CARD", "PLAY_KNIGHT_CARD", "PLAY_YEAR_OF_PLENTY", "PLAY_MONOPOLY", "PLAY_ROAD_BUILDING", "MARITIME_TRADE", "MOVE_ROBBER", "DISCARD_RESOURCE"];
+const ASL = [
+  [".play", ".play(${1:A})", "Answers !decide with a kind of action, as build_city"], [".negotiate", ".negotiate(${1:G})", "Asks the others for what G needs"],
+  [".accept", ".accept", "Answers !answer: yes"], [".counter", ".counter", "Answers !answer: for something else. It needs committed(G)"], [".refuse", ".refuse", "Answers !answer: no"],
+  ["can", "can(${1:A})", "The action A is legal now"], ["forced", "forced(${1:A})", "A is the only kind of action"], ["missing", "missing(${1:G}, ${2:N})", "N cards are missing to build G"],
+  ["useful", "useful(${1:A}, ${2:G})", "A brings me closer to G"], ["market", "market(open)", "I may ask the other players"], ["tradeable", "tradeable(${1:G})", "I have a card to spare for one that G needs"],
+  ["robbed", "robbed", "The robber is on my land"], ["rich", "rich", "I have more than 7 cards"], ["leader", "leader(${1:P})", "P is about to win"], ["gains", "gains(${1|accept,counter|}, ${2:G})", "In !answer: the trade brings me closer to G"],
+  ["committed", "committed(${1:G})", "Yours: what the page shows as your intention"], ["+!decide", "+!decide : ${1:can(A)} <- ${2:.play(A)}.", "A plan: the referee asks for a move"], ["+!answer", "+!answer(P) : ${1:gains(accept, G)} <- ${2:.accept}.", "A plan: P offers a trade"],
+];
+const { CompletionItemKind: Kind, CompletionItemInsertTextRule: Rule } = languages;
+const before = (model, at) => model.getLineContent(at.lineNumber).slice(0, at.column - 1);
+function place(model, at, extra) { const found = before(model, at).match(extra)[0].length; return new monaco.Range(at.lineNumber, at.column - found, at.lineNumber, at.column); }
+languages.registerCompletionItemProvider("python", { triggerCharacters: [".", '"'], provideCompletionItems(model, at) {
+  const line = before(model, at), range = place(model, at, /\w*$/), owner = line.match(/\b(view|self)\.\w*$/)?.[1];
+  if (owner) return { suggestions: words[owner].map(w => ({ label: w.name, detail: w.detail, documentation: w.doc, insertText: w.name, range, kind: w.kind === "method" ? Kind.Method : Kind.Property })) };
+  if (/["'][A-Z_]*$/.test(line)) return { suggestions: [...KINDS, "WOOD", "BRICK", "SHEEP", "WHEAT", "ORE"].map(name => ({ label: name, insertText: name, range, kind: Kind.Constant })) };
+  if (/^\s+(def\s+)?\w*$/.test(line)) return { suggestions: words.self.filter(w => w.detail.startsWith(w.name + "(self, view")).map(w => ({ label: "def " + w.name, filterText: line.trim().startsWith("def") ? w.name : "def " + w.name, detail: "method of Strategy", documentation: w.doc, range,
+    insertText: (/def\s/.test(line) ? "" : "def ") + w.detail.replace(/: [^,()=]+?(?=[,)])/g, "").replace(/ -> .*/, "") + ":\n\t${0:return None}", insertTextRules: Rule.InsertAsSnippet, kind: Kind.Snippet })) };
+  return { suggestions: [] };
+} });
+languages.registerHoverProvider("python", { provideHover(model, at) {
+  const word = model.getWordAtPosition(at); if (!word) return;
+  const owner = model.getLineContent(at.lineNumber).slice(0, word.startColumn - 1).match(/\b(view|self|def )\.?$/)?.[1];
+  const found = owner && words[owner === "view" ? "view" : "self"].find(w => w.name === word.word);
+  return found && { contents: [{ value: "```python\n" + found.detail + "\n```" }, { value: found.doc }] };
+} });
+languages.registerCompletionItemProvider("asl", { triggerCharacters: [".", "+"], provideCompletionItems(model, at) {
+  const line = before(model, at), range = place(model, at, /(\+!?|\.)?\w*$/);
+  const kinds = /\(\w*$/.test(line) ? [...KINDS.map(k => k.toLowerCase()), "settlement", "city", "road", "development_card"].map(name => ({ label: name, insertText: name, range, kind: Kind.Constant })) : [];
+  return { suggestions: [...kinds, ...ASL.map(([label, insertText, documentation]) => ({ label, insertText, documentation, range, insertTextRules: Rule.InsertAsSnippet, kind: label[0] === "." ? Kind.Function : label[0] === "+" ? Kind.Snippet : Kind.Property }))] };
+} });
+
+// ----- the editor -----
+editors.defineTheme("paper", { base: "vs", inherit: true, rules: [{ token: "keyword", foreground: "8a2be2" }, { token: "comment", foreground: "5f6f64", fontStyle: "italic" }, { token: "string", foreground: "1d6b3f" }, { token: "variable.name", foreground: "a3470b" }], colors: { "editor.background": "#fffdf7", "editorLineNumber.foreground": "#9a947f", "editor.lineHighlightBackground": "#f5f0e2" } });
+const pad = editors.create($("editor"), { model: null, theme: "paper", automaticLayout: true, minimap: { enabled: false }, fontSize: 14, lineNumbersMinChars: 3, scrollBeyondLastLine: false, padding: { top: 10 }, fixedOverflowWidgets: true, tabSize: 4, "semanticHighlighting.enabled": false });
+const open = new Map();   // name -> { model, version, saved, view }
+let files = [], current = null, folder = "";
+const file = () => open.get(current), dirty = f => f.model.getValue() !== f.saved;
+
+function draw() {
+  $("files").replaceChildren();
+  for (const { name } of files) {
+    const f = open.get(name), button = html("button", "", $("files"), name + (f && dirty(f) ? " •" : ""));
+    button.title = name; button.setAttribute("aria-current", name === current); button.onclick = () => show(name);
+  }
+  const none = !current; $("welcome").hidden = !none; $("bar").hidden = $("editor").hidden = none; if (none) return;
+  $("name").textContent = current; $("state").textContent = dirty(file()) ? "Not saved" : "Saved";
+  const players = files.find(f => f.name === current)?.players || [], chosen = $("player").value;
+  $("player").replaceChildren(); for (const kind of players) html("option", "", $("player"), label(kind)).value = kind;
+  if (players.includes(chosen)) $("player").value = chosen;
+  $("player").hidden = players.length < 2;
+}
+const label = kind => kind.startsWith("bdi:") ? "bdi " + kind.split("/").at(-1).slice(0, -4) : kind.split(":").at(-1);
+async function list() { const data = await ask("workshop/files"); ({ files, folder, words } = data); $("folder").textContent = `The files are in ${folder}`; return data; }
+async function show(name) {
+  try {
+    if (!open.has(name)) {
+      const { text, version } = await ask(`workshop/files/${name}`);
+      const model = editors.createModel(text, name.endsWith(".asl") ? "asl" : "python"), f = { model, version, saved: model.getValue() };
+      model.onDidChangeContent(() => { draw(); later(name); }); open.set(name, f);
+    }
+    if (current) file().view = pad.saveViewState();
+    current = name; $("clash").hidden = true; localStorage.setItem("workshop", name);
+    pad.setModel(file().model); if (file().view) pad.restoreViewState(file().view); draw(); later(name); pad.focus();
+  } catch (error) { say(error); }
+}
+const timers = {};
+function later(name) {
+  clearTimeout(timers[name]);
+  timers[name] = setTimeout(async () => {   // only the syntax: it is not run
+    const { model } = open.get(name), number = model.getVersionId();
+    try { const { problems } = await ask(`workshop/check/${name}`, { text: model.getValue() }); if (number === model.getVersionId()) mark(model, "syntax", problems); } catch { }
+  }, 400);
+}
+function mark(model, owner, problems) {
+  editors.setModelMarkers(model, owner, problems.filter(p => p.line).map(p => {
+    const line = Math.min(p.line, model.getLineCount()), end = model.getLineMaxColumn(line), start = Math.min(p.column || model.getLineFirstNonWhitespaceColumn(line) || 1, Math.max(end - 1, 1));
+    return { severity: MarkerSeverity.Error, message: p.message, startLineNumber: line, endLineNumber: line, startColumn: start, endColumn: Math.max(end, start + 1) };
+  }));
+}
+async function save(over) {
+  const f = file(), name = current; if (!f) return false;
+  if (!dirty(f) && !over) return true;
+  const text = f.model.getValue();
+  try {
+    f.version = (await ask(`workshop/files/${name}`, { text, version: over || f.version })).version; f.saved = text;
+    $("clash").hidden = true; await list(); draw(); return true;
+  } catch (error) {
+    if (error.status === 409) { $("why").textContent = `${name} has changed outside this page.`; $("clash").hidden = false; } else say(error);
+    return false;
+  }
+}
+$("theirs").onclick = async () => { const f = file(), { text, version } = await ask(`workshop/files/${current}`); f.version = version; f.model.setValue(text); f.saved = f.model.getValue(); $("clash").hidden = true; draw(); };
+$("mine").onclick = async () => { const { version } = await ask(`workshop/files/${current}`); save(version); };
+$("save").onclick = () => save();
+async function look() {   // another editor may have changed them
+  try {
+    await list(); const f = file();
+    if (f && !dirty(f) && files.some(x => x.name === current)) { const { text, version } = await ask(`workshop/files/${current}`); if (version !== f.version && !dirty(f)) { f.version = version; f.model.setValue(text); f.saved = f.model.getValue(); } }
+    draw();
+  } catch { }
+}
+addEventListener("focus", look);
+addEventListener("beforeunload", event => { if ([...open.values()].some(dirty)) event.preventDefault(); });
+pad.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => save());
+pad.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => $("try").click());
+
+// ----- a new one -----
+let templates = [];
+function fresh(id) { $("template").value = id || templates[0].id; suggest(); $("wrong").hidden = true; $("ask").showModal(); $("file").select(); }
+function suggest() {
+  const ends = templates.find(t => t.id === $("template").value).ends; let name = "my_agent", n = 1;
+  while (files.some(f => f.name === `${name}.${ends}`)) name = `my_agent${++n}`;
+  $("file").value = `${name}.${ends}`;
+}
+$("template").onchange = suggest; $("new").onclick = () => fresh(); $("cancel").onclick = () => $("ask").close();
+$("create").onsubmit = async event => {
+  event.preventDefault(); const ends = "." + templates.find(t => t.id === $("template").value).ends; let name = $("file").value.trim(); if (!name.endsWith(ends)) name += ends;
+  try { await ask(`workshop/files/${encodeURIComponent(name)}`, { template: $("template").value }); await list(); $("ask").close(); await show(name); hello(); }
+  catch (error) { $("wrong").textContent = cap(error.message[0]) + error.message.slice(1); $("wrong").hidden = false; }
+};
+
+// ----- to try it -----
+const out = $("results"); let last = 0;
+function say(error) { out.replaceChildren(); html("h2", "bad", out, "It could not be done"); html("p", "", out, error.message); }
+function hello() {
+  out.replaceChildren(); html("h2", "", out, "Try it");
+  html("p", "", out, "It plays a short game against heuristic, in its own process, and shows here what goes wrong.");
+  html("p", "soft", out, "Ctrl+Enter tries it, Ctrl+S saves it, and Ctrl+Space suggests what you can write.");
+}
+async function wait(path, done) { for (;;) { const data = await path(); if (done(data)) return data; await new Promise(go => setTimeout(go, 350)); } }
+function busy(title, id, kind) {
+  out.replaceChildren(); html("h2", "", out, title); const note = html("p", "soft", out, "");
+  const stop = html("button", "", html("div", "actions", out), "Stop"); stop.onclick = async () => { stop.disabled = true; try { await ask(`runs/${id}/stop`, {}); } catch { } };
+  return note;
+}
+$("try").onclick = async () => {
+  const turn = ++last, name = current; $("try").disabled = true; out.replaceChildren(); html("h2", "", out, "Trying it");
+  try {
+    if (!await save()) { if (!$("clash").hidden) hello(); return; }
+    const player = $("player").value; for (const f of open.values()) mark(f.model, "trial", []);
+    if (!player) { const { problems } = await ask(`workshop/check/${name}`, { text: file().model.getValue() }); return report({ problems: problems.length ? problems : [{ message: "There is no player here: a class that inherits from Strategy or PlayerAgent.", file: name }], output: "" }, null); }
+    const { id } = await ask("workshop/tries", { player }); busy(`${label(player)} is playing`, id);
+    const data = await wait(() => ask(`workshop/tries/${id}`), run => run.state !== "running");
+    if (turn === last) data.state === "stopped" ? hello() : report(data, player, id);
+  } catch (error) { if (turn === last) say(error); } finally { $("try").disabled = false; }
+};
+function report(data, player, id) {
+  const { problems, output, result } = data, bad = problems.length || data.error; out.replaceChildren();
+  html("h2", bad ? "bad" : "good", out, data.error ? "It failed" : !bad ? "It works" : result ? `It plays, with ${count(problems.length, "problem")}` : "It cannot play yet");
+  if (data.error) html("p", "", out, data.error);
+  if (result) { const { RED, BLUE } = result.points; html("p", "", out, `${result.winning_color === "RED" ? "It won" : "It lost"} a short game against heuristic, ${RED} to ${BLUE}, in ${count(result.turns, "turn")}.`); html("p", "soft", out, "One game says little: compare it to know if it is good."); }
+  for (const p of problems) {
+    const box = html("button", "problem", out); html("b", "", box, [p.file || "", p.line ? `line ${p.line}` : "", p.times > 1 ? `${p.times} times` : ""].filter(Boolean).join(", ")); box.append(p.message);
+    box.onclick = async () => { if (!files.some(f => f.name === p.file)) return; if (p.file !== current) await show(p.file); if (p.line) { pad.revealLineInCenter(p.line); pad.setPosition({ lineNumber: p.line, column: p.column || 1 }); } pad.focus(); };
+    if (p.details) { const more = html("details", "", out); html("summary", "", more, "How it got there"); html("pre", "", more, p.details); }
+  }
+  for (const [name, f] of open) mark(f.model, "trial", problems.filter(p => p.file === name));
+  if (output) { html("h3", "", out, "What it printed"); html("pre", "", out, output); }
+  const actions = html("div", "actions", out);
+  if (result) { const see = html("a", "button", actions, "See that game"); see.href = `games/${id}/`; see.target = "_blank"; }
+  if (player && result) {
+    html("button", "go", actions, "Play a whole game").onclick = event => {
+      const tab = window.open("", "_blank");   // before waiting, or the browser would not let it open
+      launch(event.target, () => ask("games", { players: [player, "bdi", "heuristic"] }), ({ id }) => { const url = new URL(`games/${id}/`, location); if (tab) tab.location = url; else location = url; }, () => tab?.close());
+    };
+    html("button", "", actions, "Compare it").onclick = event => launch(event.target, () => ask("comparisons", { players: [player, "bdi", "heuristic"], games: 30 }), ({ id }) => compare(id, player));
+    html("a", "button", actions, "More options").href = "./?player=" + encodeURIComponent(player);
+  }
+}
+async function launch(button, start, then, fail) { button.disabled = true; try { if (!await save()) { fail?.(); return; } await then(await start()); } catch (error) { fail?.(); say(error); } finally { button.disabled = false; } }
+async function compare(id, player) {
+  const turn = ++last, note = busy(`Comparing ${label(player)}`, id);
+  try {
+    const run = await wait(async () => { const found = (await ask("runs")).find(r => r.id === id); if (!found) throw new Error("That comparison was forgotten"); if (turn === last) note.textContent = found.state === "queued" ? "Waiting its turn" : `${found.played} of ${count(found.games, "game")}`; return found; }, r => turn !== last || !["queued", "running"].includes(r.state));
+    if (turn !== last) return;
+    out.replaceChildren(); html("h2", run.error ? "bad" : "", out, run.error ? "It failed" : `After ${count(run.played, "game")}`); if (run.error) html("p", "", out, run.error);
+    if (run.standings.length) {
+      const table = html("table", "", out), head = html("tr", "", html("thead", "", table)), body = html("tbody", "", table), percent = x => `${Math.round(100 * x)}%`;
+      for (const title of ["Player", "Wins", "95% interval", "Points"]) html("th", "", head, title).scope = "col";
+      for (const kind of run.standings) { const row = html("tr", "", body); for (const text of [kind.style, percent(kind.wins), `${percent(kind.low)} – ${percent(kind.high)}`, kind.points.toFixed(1)]) html("td", "", row, text); }
+      html("p", "soft", out, "Luck would give 33% to each. If two intervals overlap widely, play more games.");
+    }
+    const actions = html("div", "actions", out); html("a", "button", actions, "More options").href = "./?player=" + encodeURIComponent(player);
+  } catch (error) { if (turn === last) say(error); }
+}
+
+(async () => {
+  try {
+    ({ templates } = await list());
+    for (const { id, title } of templates) { html("option", "", $("template"), title).value = id; html("button", "", $("templates"), title).onclick = () => fresh(id); }
+    hello(); draw(); const name = localStorage.getItem("workshop"), first = files.find(f => f.name === name) || files[0]; if (first) await show(first.name);
+  } catch (error) { say(error); }
+})();
+</script>
+</body>
+</html>

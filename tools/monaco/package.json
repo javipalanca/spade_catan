@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Makes spade_catan/monaco: the editor of VS Code, with only what the workshop uses",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --minify --format=esm --loader:.ttf=dataurl --legal-comments=none --outfile=../../spade_catan/monaco/monaco.js && esbuild node_modules/monaco-editor/esm/vs/editor/editor.worker.js --bundle --minify --format=iife --legal-comments=none --outfile=../../spade_catan/monaco/worker.js"
+  },
+  "dependencies": { "esbuild": "0.28.2", "monaco-editor": "0.58.0" }
+}

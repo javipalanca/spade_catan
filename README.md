@@ -15,6 +15,7 @@ other and compete. Write yours in twenty lines, and see how it thinks.
 - **Your own agents**: a Python class with one method, an AgentSpeak program, or anything that speaks XMPP.
 - **Many ways to reason**: BDI, language models, reactive rules and heuristics at the same table.
 - **Real negotiation**: offers and counter-offers between the agents, without a mediator.
+- **A workshop** in the browser to write your agents, try them and see their mistakes.
 - **A web page** with every game, the reasoning behind each step and its statistics. You can play too.
 - **Comparisons** of many games, with their margin of error.
 
@@ -54,12 +55,18 @@ class Mine(Strategy):
 spade-catan play --players mine.py:Mine,bdi,heuristic --web
 ```
 
+Or write it in the browser, with an editor that tries it for you:
+
+```bash
+spade-catan web --workshop my_agents
+```
+
 ## Documentation
 
 | | |
 | --- | --- |
 | **Getting started** | [Installation](doc/getting-started/installation.md) · [Your first game](doc/getting-started/first-game.md) · [Your first agent](doc/getting-started/first-agent.md) |
-| **Write an agent** | [Strategies](doc/guides/strategies.md) · [BDI](doc/guides/bdi.md) · [Language models](doc/guides/language-models.md) · [Asynchronous](doc/guides/asynchronous-agents.md) |
+| **Write an agent** | [The workshop](doc/guides/workshop.md) · [Strategies](doc/guides/strategies.md) · [BDI](doc/guides/bdi.md) · [Language models](doc/guides/language-models.md) · [Asynchronous](doc/guides/asynchronous-agents.md) |
 | **Play and compare** | [Compare](doc/guides/compare.md) · [Play yourself](doc/guides/play-yourself.md) · [The board](doc/guides/board.md) · [The web page](doc/guides/web-page.md) · [Saved games](doc/guides/saved-games.md) |
 | **Go further** | [How it works](doc/guides/how-it-works.md) · [From Python](doc/guides/from-python.md) · [One agent per process](doc/guides/distributed.md) |
 | **Look up** | [Command line](doc/reference/cli.md) · [Actions](doc/reference/actions.md) · [Messages](doc/reference/messages.md) · [Troubleshooting](doc/troubleshooting.md) |
@@ -79,4 +86,6 @@ uv run --no-sync mkdocs serve
 
 GPL-3.0, as [Catanatron](https://github.com/bcollazo/catanatron), which knows the rules of the game. The pictures of the
 board come from [Noto Emoji](https://github.com/googlefonts/noto-emoji), by Google, under the
-[Apache License 2.0](LICENSE-noto-emoji); houses, castles and the robber are modified.
+[Apache License 2.0](LICENSE-noto-emoji); houses, castles and the robber are modified. The editor is
+[Monaco](https://github.com/microsoft/monaco-editor), by Microsoft, under the
+[MIT License](spade_catan/monaco/LICENSE).

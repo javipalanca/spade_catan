@@ -8,8 +8,13 @@ version = "0.1.0"
 description = "Settlers of Catan played by SPADE agents that negotiate with each other"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
-license = "GPL-3.0-only AND Apache-2.0"
-license-files = ["LICENSE", "LICENSE-noto-emoji"]
+license = "GPL-3.0-only AND Apache-2.0 AND MIT"
+license-files = [
+    "LICENSE",
+    "LICENSE-noto-emoji",
+    "spade_catan/monaco/LICENSE",
+    "spade_catan/monaco/ThirdPartyNotices.txt",
+]
 dependencies = [
     "spade>=4.3.0",
     "spade_bdi>=0.4.0",
@@ -39,7 +44,7 @@ spade-catan = "spade_catan.__main__:main"
 
 [tool.setuptools]
 packages = ["spade_catan"]
-package-data = { spade_catan = ["board.html", "lobby.html", "bdi_player.asl"] }
+package-data = { spade_catan = ["*.html", "*.asl", "monaco/*", "templates/*"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

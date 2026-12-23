@@ -133,6 +133,7 @@ nav:
   - Guides:
       - How it works: guides/how-it-works.md
       - Write an agent:
+          - The agent workshop: guides/workshop.md
           - Strategies: guides/strategies.md
           - BDI agents: guides/bdi.md
           - Language models: guides/language-models.md

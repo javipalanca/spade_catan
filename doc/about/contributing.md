@@ -33,11 +33,19 @@ The tests play whole games, with an XMPP server that they start themselves. GitH
 | `protocol.py` | The messages, and the offers. |
 | `spectator.py`, `board.py`, `board.html` | Those who watch, and the page of a game. |
 | `lobby.py`, `lobby.html`, `web.py` | The page that launches games. |
+| `workshop.py`, `trial.py`, `workshop.html`, `templates/` | The workshop, and the process that tries an agent. |
 | `table.py`, `compare.py`, `config.py` | To play one game, or many. |
 | `stats.py` | The statistics and the saved games. |
 | `__main__.py` | The console. |
 
-The pages are single HTML files, without dependencies or a build step.
+The pages are single HTML files, without dependencies or a build step. The exception is the editor of the workshop, in
+`monaco/`: it is Monaco with only what is used. To change what it has, or its version, edit `tools/monaco`, and then:
+
+```bash
+cd tools/monaco
+npm install
+npm run build
+```
 
 ## The documentation
 

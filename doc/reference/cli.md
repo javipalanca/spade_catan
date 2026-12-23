@@ -109,6 +109,7 @@ spade-catan web --agents my_player.py:Builder,bdi:settler.asl
 | --- | --- | --- |
 | `--web PORT` | 8000 | The port of the page. |
 | `--agents LIST` | | Your own players, separated by commas, to choose them in the page. |
+| `--workshop [FOLDER]` | `my_agents` | Opens [the workshop](../guides/workshop.md), to write agents in the page. Without this option it is closed. |
 | `--at-once N` | 2 | Games played at the same time. The others wait for their turn. |
 
 ## view
