@@ -1,5 +1,7 @@
 # spade_catan
 
+[![Tests](https://github.com/javipalanca/spade_catan/actions/workflows/tests.yml/badge.svg)](https://github.com/javipalanca/spade_catan/actions/workflows/tests.yml)
+
 Settlers of Catan played by [SPADE](https://github.com/javipalanca/spade) agents that
 negotiate with each other. [Catanatron](https://github.com/bcollazo/catanatron) only
 provides the rules: every decision is made by an agent, and every trade is agreed
