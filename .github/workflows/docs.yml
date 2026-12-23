@@ -1,10 +1,9 @@
 name: Build and Deploy Docs
 
-# main -> https://spadeagents.eu/docs/spade_catan/ (gh-pages: stable/)
-# The main site (javipalanca/javipalanca.github.io) copies that folder of gh-pages.
+# main -> https://spadeagents.eu/spade_catan/, the GitHub Pages of this repository.
 #
-# It is always built, and published only if the repository has the secret DEPLOY_PAT:
-# the token that tells the main site to update, the same as in SPADE.
+# It is always built, and published only if Pages is on: Settings > Pages > Source >
+# "GitHub Actions".
 
 on:
   push:
@@ -37,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      publish: ${{ steps.token.outputs.publish }}
+      publish: ${{ steps.pages.outputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -56,26 +55,22 @@ jobs:
 
       - name: Build MkDocs docs
         # --strict: a warning (e.g. a broken link) fails the build
-        run: |
-          uv run --no-sync mkdocs build --strict
-          touch site/.nojekyll
+        run: uv run --no-sync mkdocs build --strict
 
-      - name: Upload docs artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
         with:
-          name: docs-html
           path: site
-          include-hidden-files: true
 
-      - name: Is there a token to publish?
-        id: token
+      - name: Is Pages on?
+        id: pages
         env:
-          DEPLOY_PAT: ${{ secrets.DEPLOY_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$DEPLOY_PAT" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Without the secret DEPLOY_PAT the docs are not published"
+          publish=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          if [ "$publish" != "true" ]; then
+            echo "::notice::Not published: turn on GitHub Pages in the settings"
           fi
 
   deploy-docs:
@@ -85,29 +80,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-docs
     permissions:
-      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Download docs artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: docs-html
-          path: site
-
-      - name: Deploy to gh-pages branch
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: ./site
-          destination_dir: stable
-          # the pages that no longer exist are removed
-          keep_files: false
-          user_name: "github-actions[bot]"
-          user_email: "github-actions[bot]@users.noreply.github.com"
-
-      - name: Trigger main site rebuild
-        uses: peter-evans/repository-dispatch@v4
-        with:
-          token: ${{ secrets.DEPLOY_PAT }}
-          repository: javipalanca/javipalanca.github.io
-          event-type: update-spade-catan-docs-event
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5

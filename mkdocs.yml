@@ -3,7 +3,7 @@ site_description: >-
   Settlers of Catan played by SPADE agents that reason, negotiate and compete. Write your own agent and make it play.
 site_author: Javi Palanca
 # published from main (see .github/workflows/docs.yml)
-site_url: !ENV [DOCS_SITE_URL, "https://spadeagents.eu/docs/spade_catan/"]
+site_url: https://spadeagents.eu/spade_catan/
 
 repo_name: javipalanca/spade_catan
 repo_url: https://github.com/javipalanca/spade_catan
@@ -19,13 +19,11 @@ validation:
 copyright: Copyright &copy; 2026 Javi Palanca and the spade_catan contributors
 
 exclude_docs: |
-  overrides/
   hooks.py
   assets/demo.json
 
 theme:
   name: material
-  custom_dir: doc/overrides
   language: en
   logo: assets/images/spade_icon.png
   favicon: assets/images/spade_icon.png
@@ -164,9 +162,6 @@ nav:
       - License and credits: about/license.md
 
 extra:
-  # "develop" shows a banner that links to the stable docs (see doc/overrides/main.html)
-  docs_channel: !ENV [DOCS_DESTINATION_DIR, "stable"]
-  stable_docs_url: https://spadeagents.eu/docs/spade_catan/
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/javipalanca/spade_catan
