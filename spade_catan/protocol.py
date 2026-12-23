@@ -17,6 +17,10 @@ Two conversations, told apart by the ``protocol`` metadata of the messages:
 
 ``catan-mind``, from each player to who may read its mind (the board): an inform with
 how it reached its last answer. The referee and the other players never see it.
+
+``catan-human``, between a player that is a person and the board where it plays:
+
+    request (a question) -> inform (what the person chose), or cancel (too late)
 """
 
 import asyncio
@@ -32,6 +36,7 @@ from spade.template import Template
 GAME = "catan-game"
 TRADE = "catan-trade"
 MIND = "catan-mind"
+HUMAN = "catan-human"
 
 
 def make_message(

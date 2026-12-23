@@ -150,6 +150,10 @@ class PlayerAgent(Agent):
             and all(h >= w for h, w in zip(self.view.hand, offer.want))
         )
 
+    async def stop(self, *args: Any, **kwargs: Any) -> None:
+        self._stop_thinking()
+        await super().stop(*args, **kwargs)
+
     class Play(CyclicBehaviour):
         """The conversation with the referee."""
 

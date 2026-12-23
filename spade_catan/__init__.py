@@ -3,6 +3,7 @@
 from .bdi_player import BDIPlayer
 from .board import BoardAgent
 from .config import GameConfig
+from .human import HumanPlayer
 from .lobby import LobbyAgent
 from .player import PlayerAgent
 from .protocol import Offer
@@ -22,6 +23,7 @@ __all__ = [
     "GameResult",
     "GameView",
     "HeuristicStrategy",
+    "HumanPlayer",
     "LobbyAgent",
     "Offer",
     "PlayerAgent",

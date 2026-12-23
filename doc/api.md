@@ -120,6 +120,12 @@ use `self.bdi.set_beliefs(name, values)` in `decide` to add beliefs.
 `spade_catan.llm_player.LLMPlayer(jid, password, referee, provider)`, with a provider of
 SPADE-LLM. It needs the extra `llm`.
 
+## HumanPlayer
+
+A `PlayerAgent` that asks a person. It sends each question to its boards (`mind_readers`,
+at least one), and [the page](web-page.md#play-yourself) of a `BoardAgent` answers it. The
+messages are [`catan-human`](messages.md#a-person-that-plays-catan-human).
+
 ## play_game
 
 ```
@@ -175,7 +181,8 @@ line. To do something else, override `on_before(body)`, `on_step(body)` and
 
 `BoardAgent(..., web_port=None)` is the one with the web page. `snapshot()` gives the
 whole game as a dict, `replay()` the page with the game inside, and `stats`
-its tables, once it has ended.
+its tables, once it has ended. If a person plays in it, `human` is its JID and `visible()`
+is the `snapshot()` without what that person must not see: it is what the page receives.
 
 ## RefereeAgent
 

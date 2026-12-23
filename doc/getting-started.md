@@ -25,6 +25,12 @@ and the charts. Ctrl+C in the terminal quits.
 
 You do not need an XMPP server: `play` starts its own.
 
+To play yourself against them:
+
+```bash
+spade-catan play --players human,bdi,heuristic --web
+```
+
 To choose the players in the page, instead of here, run [`spade-catan web`](web-page.md).
 
 ## What else can I do?

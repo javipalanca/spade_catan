@@ -33,6 +33,8 @@ class GameConfig:
         object.__setattr__(self, "players", tuple(self.players))
         if not 2 <= len(self.players) <= 4:
             raise ValueError("a game needs from 2 to 4 players")
+        if self.players.count("human") > 1:
+            raise ValueError("only one human can play")
         for name, (least, most) in LIMITS.items():
             value = getattr(self, name)
             if value is None and name in ("seed", "think"):
@@ -57,20 +59,29 @@ class GameConfig:
                 raise ValueError(f"{kind!r} is not one of the players of this page")
         return config
 
+    def check_for_many(self) -> None:
+        if "human" in self.players:
+            raise ValueError("a human cannot play a comparison: it would never end")
+
     def to_json(self) -> dict[str, Any]:
         return {**asdict(self), "players": list(self.players)}
 
     def game_options(self) -> dict[str, Any]:
         """The arguments of ``play_game``, but for the players and the seed."""
-        # models think slowly: everybody waits longer if one plays
-        slow = any(kind.partition(":")[0] == "llm" for kind in self.players)
+        # models and people think slowly: everybody waits longer if one plays
+        kinds = {kind.partition(":")[0] for kind in self.players}
+        decision, negotiation = 5.0, 1.0
+        if "llm" in kinds:
+            decision, negotiation = 120.0, 40.0
+        if "human" in kinds:
+            decision, negotiation = 3600.0, 60.0
+        if self.think:
+            decision, negotiation = self.think, self.think / 3
         return {
             "vps_to_win": self.vps,
             "max_trades_per_turn": self.trades,
-            "decision_timeout": self.think or (120.0 if slow else 5.0),
-            "negotiation_timeout": self.think / 3
-            if self.think
-            else (40.0 if slow else 1.0),
+            "decision_timeout": decision,
+            "negotiation_timeout": negotiation,
         }
 
     def command(self, *words: str) -> str:

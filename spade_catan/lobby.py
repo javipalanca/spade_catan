@@ -1,14 +1,12 @@
 """An agent with a web page to launch games, follow them and compare players."""
 
 import asyncio
-import json
 import logging
 import random
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Mapping
 from datetime import datetime
 from importlib.resources import files
 from typing import Any
-from urllib.parse import urlsplit
 
 from aiohttp import web
 from spade.agent import Agent
@@ -18,12 +16,12 @@ from .compare import Standings, compare_players
 from .config import LIMITS, GameConfig
 from .stats import parse_game
 from .table import PlayerFactory, play_game
+from .web import guarded, refuse
 
 logger = logging.getLogger("spade_catan.lobby")
 
 MAX_GAMES = 1000  # of a comparison
 MAX_FILE = 50_000_000  # bytes of a saved game
-Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
 class Run:
@@ -51,7 +49,7 @@ class Run:
         if self.saved:
             game = {**self.saved, "frames": self.saved["frames"][since:]}
         elif self.board:
-            game = self.board.snapshot(since)
+            game = self.board.visible(since)
         else:
             game = dict.fromkeys(("layout", "result", "stats"))
             game |= {"frames": [], "styles": {}}
@@ -119,6 +117,7 @@ class LobbyAgent(Agent):
             (post, "/runs/{id}/stop", self._stop_run),
             (get, "/games/{id}/", self._board),
             (get, "/games/{id}/game", self._game),
+            (post, "/games/{id}/answer", self._answer),
             (get, "/games/{id}/replay.html", self._replay),
             (get, "/comparisons/{id}/games.csv", self._csv),
         ):
@@ -217,7 +216,10 @@ class LobbyAgent(Agent):
                 type(games) is not int or not 1 <= games <= MAX_GAMES
             ):
                 raise ValueError(f"games must be from 1 to {MAX_GAMES}")
-            return GameConfig.from_json(data, self.kinds), games
+            config = GameConfig.from_json(data, self.kinds)
+            if games is not None:
+                config.check_for_many()
+            return config, games
         except ValueError as error:
             raise refuse(web.HTTPBadRequest, str(error)) from None
 
@@ -273,6 +275,12 @@ class LobbyAgent(Agent):
             raise refuse(web.HTTPBadRequest, "since must be a number")
         return web.json_response(run.snapshot(int(since)))
 
+    async def _answer(self, request: web.Request) -> web.Response:
+        board = self._run(request, "game").board
+        if board is None:
+            raise refuse(web.HTTPConflict, "the game has not started")
+        return await board.take_answer(request)
+
     async def _replay(self, request: web.Request) -> web.Response:
         run = self._run(request, "game", "saved")
         if not run.snapshot()["result"]:
@@ -292,29 +300,3 @@ def download(text: str, name: str, kind: str) -> web.Response:
         content_type=kind,
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
-
-
-def refuse(status: type[web.HTTPException], reason: str) -> web.HTTPException:
-    return status(text=json.dumps({"error": reason}), content_type="application/json")
-
-
-def guarded(handler: Handler) -> Handler:
-    """Only for the page itself: not for other webs open in the same browser."""
-
-    async def answer(request: web.Request) -> web.StreamResponse:
-        try:
-            name = urlsplit(f"//{request.host}").hostname
-        except ValueError:
-            name = None
-        if name not in ("localhost", "127.0.0.1", "::1"):
-            raise refuse(web.HTTPForbidden, "this page is only for this computer")
-        if request.method == "POST":
-            # browsers do not let other webs send JSON without asking first
-            if request.content_type != "application/json":
-                raise refuse(web.HTTPUnsupportedMediaType, "only JSON")
-            origin = request.headers.get("Origin")
-            if origin and urlsplit(origin).netloc != request.host:
-                raise refuse(web.HTTPForbidden, "another web cannot launch games")
-        return await handler(request)
-
-    return answer

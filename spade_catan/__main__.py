@@ -51,6 +51,8 @@ async def play(args: argparse.Namespace) -> None:
         boards.append(BoardAgent(*board_args, web_port=args.web, **kwargs))
         return boards[-1]
 
+    if "human" in args.players:
+        print(f"play in http://localhost:{args.web}", flush=True)
     watchers = [SpectatorAgent] if args.watch else []
     if args.web or args.replay or args.export:
         watchers.append(make_board)
@@ -84,7 +86,7 @@ async def play(args: argparse.Namespace) -> None:
 
 
 async def lobby(args: argparse.Namespace) -> None:
-    kinds = dict.fromkeys([*PLAYERS, *(["llm"] if args.llm_model else [])])
+    kinds = dict.fromkeys(["human", *PLAYERS, *(["llm"] if args.llm_model else [])])
     kinds |= dict.fromkeys(args.agents)
     console = []
     if args.llm_model:
@@ -349,6 +351,15 @@ def main() -> None:
             args.config = GameConfig(kinds, args.vps, args.seed, trades, args.think)
         except ValueError as error:
             parser.error(str(error))
+        if args.command == "compare":
+            try:
+                args.config.check_for_many()
+            except ValueError as error:
+                parser.error(str(error))
+        if args.command == "play" and "human" in kinds and not args.web:
+            parser.error("a human plays in the page: add --web")
+    if args.command == "player" and args.kind == "human" and not args.board:
+        parser.error("a human plays in a board: say which with --board")
     if "llm_model" in args:
         kinds = next(
             vars(args)[name] for name in ("players", "agents", "kind") if name in args

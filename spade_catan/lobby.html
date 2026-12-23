@@ -84,7 +84,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; overflow-wra
     <div class="tabs"><button type="button" id="one" aria-pressed="true">One game</button><button type="button" id="many" aria-pressed="false">Compare players</button></div>
     <h2>Players</h2>
     <div id="seats"></div>
-    <button type="button" id="add">Add a player</button>
+    <button type="button" id="sit">Play yourself</button> <button type="button" id="add">Add a player</button>
     <div class="fields" id="fields"></div>
     <button class="main launch" id="launch">Launch the game</button>
     <p id="error" class="error" role="alert" hidden></p>
@@ -98,6 +98,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; overflow-wra
 const $ = id => document.getElementById(id);
 const COLORS = ["RED", "BLUE", "ORANGE", "WHITE"];
 const ABOUT = {
+  human: "You, in the page of the board",
   bdi: "Beliefs, desires and intentions, in AgentSpeak", heuristic: "Does what brings its next building closer",
   reactive: "Fixed rules, without goals or memory", random: "Any legal move", llm: "Asks a language model",
 };
@@ -143,8 +144,9 @@ function drawSeats(players) {
     const about = html("p", "about", seat);
     (select.onchange = () => { about.textContent = ABOUT[select.value] || (select.value.startsWith("llm:") ? ABOUT.llm : "Your agent"); })();
   });
-  $("add").hidden = players.length >= 4;
+  $("add").hidden = players.length >= 4; sitting();
 }
+function sitting() { $("sit").textContent = seated().includes("human") ? "Only watch" : "Play yourself"; $("sit").hidden = comparing; }
 const seated = () => [...$("seats").querySelectorAll("select")].map(select => select.value);
 function read() {
   const config = { players: seated() };
@@ -166,6 +168,8 @@ function mode(many) {
   comparing = many;
   $("one").setAttribute("aria-pressed", !many); $("many").setAttribute("aria-pressed", many);
   $("games").closest("label").hidden = !many;
+  if (many && seated().includes("human")) $("sit").click();   // it would never end
+  sitting();
   $("launch").textContent = many ? "Launch the comparison" : "Launch the game";
   changed();
 }
@@ -182,8 +186,13 @@ function changed() {
 }
 $("one").onclick = () => mode(false);
 $("many").onclick = () => mode(true);
-$("add").onclick = () => { drawSeats([...seated(), options.kinds[0]]); changed(); };
-$("form").oninput = changed;
+$("add").onclick = () => { drawSeats([...seated(), "heuristic"]); changed(); };
+$("sit").onclick = () => {
+  const players = seated(), mine = players.indexOf("human");
+  if (mine >= 0) players[mine] = "heuristic"; else players[0] = "human";
+  drawSeats(players); changed();
+};
+$("form").oninput = () => { sitting(); changed(); };
 $("form").onsubmit = async event => {
   event.preventDefault(); $("launch").disabled = true;
   try {

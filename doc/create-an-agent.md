@@ -302,7 +302,7 @@ def builder(jid, password, referee, **kwargs):
 
 
 async def main():
-    result = await play_game([builder, player_factory("random")], seed=1)
+    result = await play_game([builder, player_factory("heuristic")], seed=1)
     print(result.winner, result.points)
     assert not result.players["RED"]["illegal"]  # Builder is the first: RED
 

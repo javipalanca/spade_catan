@@ -20,6 +20,24 @@ What you launch goes on while the program is open, even if you close the page. F
 you can watch it, stop it, take its options to the form again, or download it: a game as a
 web page that needs no program, a comparison as CSV.
 
+## Play yourself
+
+Press **Play yourself**, or choose `human` for one of the seats, and launch. From the
+console it is `spade-catan play --players human,bdi,heuristic --web`.
+
+- When it is your turn, *Your turn* lists what you can do. Where to build and where the
+  robber goes are chosen on the board, also when it is tilted.
+- **Trades**: say what you give and what you want. If several accept, or ask for something
+  else, you choose. When they offer you something you can accept, refuse or ask for
+  something else. You are not asked about offers that you cannot pay.
+- **You see what a player sees**: the cards of the others and how they reason are hidden
+  until the end. Then, everything is shown, from the first step.
+- You have an hour for each decision and a minute for each offer, or what you write in
+  *Seconds to decide* and a third of it. If the time ends, the referee plays for you.
+
+Only one person can play, and not in a comparison. For the others you are one more agent,
+a [`HumanPlayer`](api.md#humanplayer).
+
 ## Options
 
 | Option | By default | |
@@ -49,6 +67,8 @@ The code is read at the start. If you change it, start the program again.
 
 - **Only for your computer.** The page listens on `localhost`, and rejects the requests that
   come from other webs. It has no users or passwords: do not publish it with a proxy.
+- **A game waits for you**, and meanwhile it takes one of the places of `--at-once`. Stop it
+  if you leave it.
 - **Nothing is kept.** When you close the program its games are gone, and it remembers the
   last 20 that ended. Save those that matter to you.
 - **Models cost money**, and a comparison asks them many times. Their keys stay in the

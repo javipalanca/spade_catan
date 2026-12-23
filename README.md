@@ -11,6 +11,7 @@ between agents.
 pip install -e ".[dev]"     # or `uv pip install`, faster: pip is slow to resolve SPADE's dependencies
 spade-catan web                         # launch games from http://localhost:8000
 spade-catan play --web                  # or one from here, and its board there
+spade-catan play --players human,bdi,heuristic --web    # and play yourself
 spade-catan play --replay game.html     # the same page, with the game saved inside
 spade-catan play --watch                # told in the terminal
 spade-catan play --players bdi,bdi,reactive,random --web

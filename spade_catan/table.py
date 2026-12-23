@@ -14,6 +14,7 @@ import spade
 
 from .bdi_player import BDIPlayer
 from .board import BoardAgent
+from .human import HumanPlayer
 from .player import PlayerAgent
 from .referee import GameResult, RefereeAgent
 from .spectator import SpectatorAgent
@@ -25,7 +26,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "reactive": ReactiveStrategy,
     "heuristic": HeuristicStrategy,
 }
-KINDS = (*STRATEGIES, "bdi", "llm")
+KINDS = (*STRATEGIES, "bdi", "llm", "human")
 
 #: Makes a player from its JID, its password and the JID of the referee.
 PlayerFactory = Callable[..., PlayerAgent]
@@ -50,8 +51,10 @@ def player_factory(
         if not Path(detail).is_file():
             raise ValueError(f"there is no file {detail}")
         return partial(BDIPlayer, asl=detail)
+    if kind == "human":
+        return HumanPlayer
     if name != "llm":
-        if name in STRATEGIES or not detail:
+        if name in KINDS or not detail:
             raise ValueError(
                 f"{kind!r} is not one of {', '.join(KINDS)}, nor FILE.py:CLASS"
             )

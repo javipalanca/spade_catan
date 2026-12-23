@@ -31,6 +31,7 @@ repeated and mixed:
 | `bdi` | an AgentSpeak agent that commits to its intentions |
 | `bdi:FILE.asl` | the same, with your program |
 | `llm`, `llm:MODEL` | [a language model](#language-models) |
+| `human` | [you](web-page.md#play-yourself), in the page: it needs `--web` |
 | `FILE.py:CLASS` | [your own agent](create-an-agent.md) |
 | `MODULE:CLASS` | your own agent, in a package or in the current folder |
 
@@ -49,7 +50,7 @@ spade-catan play --players bdi,heuristic,reactive,random --seed 7 --vps 8 --web
 | `--seed N` | random | the board and the dice. `random` and `llm` still choose differently each time |
 | `--trades N` | 3 | how many deals a player may bring to the referee in a turn |
 | `--no-trade` | | forbids trades between players (the bank stays open) |
-| `--think SECONDS` | 5, or 120 if there is an `llm` | time for each decision. A negotiation waits for the answers a third of it (else 1 second, or 40 with an `llm`) |
+| `--think SECONDS` | 5, 120 with an `llm`, 3600 with a `human` | time for each decision. A negotiation waits for the answers a third of it (else 1, 40 or 60 seconds) |
 | `--games N` | 1 | plays several, one after another |
 | `--watch` | | tells the game in the terminal |
 | `--web [PORT]` | 8000 | shows the board in the browser, until Ctrl+C |
@@ -121,7 +122,8 @@ spade-catan referee ref@localhost pw red@localhost blue@localhost --board screen
   between processes, only the trades that were made.
 - `referee` takes `--seed`, `--vps`, `--trades`, `--no-trade` and `--think`; `player` takes
   `--kind`, `--think` and the options of the models. Give the same `--think` to all. With
-  an `llm`, use `--think 120`: here nobody else knows that it plays.
+  an `llm`, use `--think 120`: here nobody else knows that it plays. With a `human`, which
+  needs `--board`, use `--think 600`, and it plays in the page of that board.
 - For another server use its JIDs, as `red@example.com`, with accounts that exist there.
 
 ## From Python

@@ -159,6 +159,38 @@ code.gone { background: #f3ded8; }
 #lobby { flex: none; color: var(--ink); background: var(--well); border-radius: 9px; height: 38px; padding: 0 12px; line-height: 38px; font-weight: 600; text-decoration: none; }
 #lobby:hover { background: #e2d9c3; }
 #lobby[hidden] { display: none; }
+#minds[hidden] { display: none; }
+#targets { pointer-events: none; }
+.target { pointer-events: all; cursor: pointer; outline: none; }
+.target .spot { fill: #fff; stroke: var(--ink); stroke-width: .05; opacity: .82; transform-box: fill-box; transform-origin: 50% 50%; transition: opacity .12s, transform .12s; }
+.target line.spot { stroke: #fff; stroke-width: .17; stroke-linecap: round; opacity: .72; }
+.target line.under { stroke: var(--ink); stroke-width: .25; stroke-linecap: round; opacity: .4; }
+.target polygon.spot { fill-opacity: .28; stroke: #fff; stroke-width: .06; }
+.target:hover .spot, .target:focus-visible .spot { opacity: 1; fill: #f2c230; }
+.target:hover line.spot, .target:focus-visible line.spot { stroke: #f2c230; }
+.target:hover polygon.spot, .target:focus-visible polygon.spot { fill-opacity: .5; }
+.target:hover circle.spot, .target:focus-visible circle.spot { transform: scale(1.25); }
+#move { flex: none; max-height: 74%; overflow: auto; padding: 14px 16px 16px; scrollbar-width: thin; }
+#move.mine { box-shadow: 0 0 0 4px var(--own), 0 0 0 6px var(--ink), 0 10px 26px rgb(9 42 54 / .5); }
+#move h2 { font-size: 19px; margin: 0; }
+#move h3 { font-size: 13.5px; font-weight: 650; margin: 14px 0 6px; }
+#move p { margin: 4px 0 0; color: var(--soft); }
+#move .wrong { color: #b3261e; font-weight: 600; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.choices > button { display: inline-flex; align-items: center; gap: 5px; }
+.choices svg { width: 20px; height: 20px; }
+.wide-button { width: 100%; height: 44px; margin-top: 12px; font-size: 15.5px; }
+#move button:disabled { opacity: .45; cursor: default; background: var(--well); }
+#move button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.build { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.build button { height: auto; padding: 7px 10px; text-align: left; }
+.build span { display: flex; gap: 1px; margin-top: 3px; } .build svg { width: 17px; height: 17px; }
+.amounts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.amount { display: grid; grid-template-columns: 1fr 1fr; text-align: center; background: var(--well); border-radius: 9px; overflow: hidden; }
+.amount > span { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 4px; padding-top: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.amount svg { width: 20px; height: 20px; } .amount button { height: 28px; padding: 0; border-radius: 0; background: none; font-size: 16px; }
+.amount.some { box-shadow: inset 0 0 0 2px var(--ink); }
+
 #stats { width: min(1120px, 100vw - 24px); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 60px rgb(9 42 54 / .55); }
 #stats::backdrop { background: rgb(9 42 54 / .5); }
 #stats[open] { display: flex; flex-direction: column; }
@@ -217,6 +249,8 @@ details .scrollx { max-height: 240px; overflow: auto; }
   .speech { top: auto; bottom: 5px; left: 6px; max-width: calc(100% - 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 9px; }
   #news { font-size: 18px; } .dice svg { width: 36px; height: 36px; }
   .grow { height: 300px; flex: none; }
+  #move { position: fixed; z-index: 5; left: 8px; right: 8px; bottom: 8px; max-height: 44dvh; box-shadow: 0 0 0 1px var(--line), 0 -6px 26px rgb(9 42 54 / .4); }
+  main:has(#move:not([hidden])) { padding-bottom: 46dvh; }
   .controls { grid-template-columns: auto auto; justify-content: space-between; }
   .time { grid-column: 1 / 3; grid-row: 2; }
   #boat { display: none; } .camera { top: auto; bottom: 0; right: 0; transform: none; }
@@ -264,6 +298,7 @@ details .scrollx { max-height: 240px; overflow: auto; }
       <svg id="tokens" aria-hidden="true"></svg>
       <svg id="glow" aria-hidden="true"></svg>
       <svg id="pieces" aria-hidden="true"></svg>
+      <svg id="targets" aria-label="Places to choose"></svg>
       </div></div></div>
       <div class="camera panel" title="Hold the wheel of the mouse and move it to tilt and turn. The wheel zooms, dragging moves, a double click goes back.">
         <button id="deep" aria-pressed="false" aria-label="Three dimensions">3D</button>
@@ -288,7 +323,8 @@ details .scrollx { max-height: 240px; overflow: auto; }
     </section>
   </div>
   <aside>
-    <section class="grow mind panel"><h2>How they reasoned</h2><div id="mind" class="scroll"></div></section>
+    <section id="move" class="panel" aria-live="polite" hidden></section>
+    <section class="grow mind panel" id="minds"><h2>How they reasoned</h2><div id="mind" class="scroll"></div></section>
     <section class="grow panel"><h2>What they did and said</h2><div id="log" class="scroll"></div></section>
   </aside>
 </main>
@@ -385,7 +421,7 @@ function drawLand() {
   const all = [...tiles, ...ports], xs = all.map(p => p.x), ys = all.map(p => p.y);
   view = [Math.min(...xs) - .55, Math.min(...ys) - .55, 0, 0];
   view[2] = Math.max(...xs) + .55 - view[0]; view[3] = Math.max(...ys) + .55 - view[1];
-  for (const id of ["land", "life", "tokens", "glow", "pieces"]) $(id).setAttribute("viewBox", view.join(" "));
+  for (const id of ["land", "life", "tokens", "glow", "pieces", "targets"]) $(id).setAttribute("viewBox", view.join(" "));
   for (const t of tiles) svg("polygon", { class: "shallow", points: hexagon(t.x, t.y, 1.32), fill: "var(--shallow)", stroke: "var(--shallow)", "stroke-width": .22, "stroke-linejoin": "round" }, land);
   for (const p of ports) for (const n of p.nodes)
     svg("line", { x1: p.x, y1: p.y, x2: nodes[n][0], y2: nodes[n][1], stroke: "#7a5730", "stroke-width": .1, "stroke-dasharray": ".09 .05" }, land);
@@ -512,7 +548,7 @@ function rest() {
 {
   const board = document.querySelector(".board");
   let held = null;
-  const mine = event => !event.target.closest(".seat, .camera, #end");
+  const mine = event => !event.target.closest(".seat, .camera, #end, #targets");
   board.addEventListener("mousedown", event => { if (event.button === 1 && mine(event)) event.preventDefault(); });   // no autoscroll
   board.addEventListener("contextmenu", event => { if (mine(event)) event.preventDefault(); });
   board.addEventListener("pointerdown", event => {
@@ -750,7 +786,8 @@ function drawPlayers(frame, ms) {
       if (ms && points > seat.shown) bump(seat.points, ms, 1.45);
       seat.shown = points;
     }
-    if (seat.style.textContent !== (game.styles[color] || "")) seat.style.textContent = game.styles[color] || "";
+    const style = color === human ? "you" : game.styles[color] || "";
+    if (seat.style.textContent !== style) seat.style.textContent = style;
     seat.row.classList.toggle("turn", color === frame.action[0]);
     // its cards, or only how many if the referee does not tell
     const cards = hand ? RESOURCES.map((r, i) => [r, r, plain(r), hand.resources[i]]) : [["any", "hand", "cards in hand", p.cards]];
@@ -1092,15 +1129,183 @@ $("save-tables").onclick = () => Object.keys(game.stats).filter(name => game.sta
 let width = innerWidth;
 addEventListener("resize", () => { if ($("stats").open && innerWidth !== width) openStats(); width = innerWidth; });
 
+// ----- a person that plays: its agent asks, and here is where it chooses -----
+let human = "", question = null, answered = "", drawn = "", mode = "", limit = 0, wrong = "";
+let draft = { give: [0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0] };
+const COST = { BUILD_ROAD: [1, 1, 0, 0, 0], BUILD_SETTLEMENT: [1, 1, 1, 1, 0], BUILD_CITY: [0, 0, 0, 2, 3], BUY_DEVELOPMENT_CARD: [0, 0, 1, 1, 1] };
+const BUILD = { BUILD_ROAD: "Road", BUILD_SETTLEMENT: "Settlement", BUILD_CITY: "City", BUY_DEVELOPMENT_CARD: "Development card" };
+const CARDS = { PLAY_KNIGHT_CARD: "Play a knight", PLAY_MONOPOLY: "Monopoly", PLAY_YEAR_OF_PLENTY: "Year of plenty", PLAY_ROAD_BUILDING: "Two free roads" };
+const PLACES = { BUILD_SETTLEMENT: "Choose where, on the board", BUILD_CITY: "Choose which settlement, on the board", BUILD_ROAD: "Choose where, on the board", MOVE_ROBBER: "Choose a tile, on the board" };
+const sum = cards => cards.reduce((a, b) => a + b, 0);
+
+async function send(answer) {
+  const asked = question; answered = asked.id; question = null; drawMove();
+  try {
+    const reply = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: asked.id, ...answer }) });
+    if (!reply.ok && reply.status !== 409) throw new Error((await reply.json()).error);
+  } catch (error) { console.warn(error); answered = ""; wrong = "The program did not receive it. Try again."; }
+  follow();
+}
+function button(parent, text, action, className = "") {
+  const b = html("button", className, parent, text); b.type = "button"; b.onclick = action; return b;
+}
+function switchTo(next) { mode = mode === next ? "" : next; drawn = ""; drawMove(); }
+function cardsOf(parent, cards) { cards.forEach((n, i) => { for (let k = 0; k < n; k++) icon(RESOURCES[i], parent); }); }
+function steppers(parent, side, most, changed) {   // how many cards of each
+  const row = html("div", "amounts", parent), other = side === "give" ? "want" : "give", redraw = [];
+  RESOURCES.forEach((name, i) => {
+    const step = html("div", "amount", row), top = html("span", "", step); icon(name, top); const number = html("b", "", top);
+    const change = by => () => { draft[side][i] += by; if (by > 0) draft[other][i] = 0; changed(); };
+    const less = button(step, "\u2212", change(-1)), more = button(step, "+", change(1));
+    less.setAttribute("aria-label", `One ${plain(name)} less, ${side}`); more.setAttribute("aria-label", `One ${plain(name)} more, ${side}`);
+    redraw.push(() => { const n = draft[side][i]; number.textContent = n; step.classList.toggle("some", n > 0); less.disabled = !n; more.disabled = n >= most[i]; });
+  });
+  return () => redraw.forEach(f => f());
+}
+function target(label, choose) {
+  const g = svg("g", { class: "target", tabindex: 0, role: "button", "aria-label": label }, $("targets"));
+  svg("title", {}, g, label);
+  g.onclick = choose; g.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); choose(); } };
+  return g;
+}
+function drawTargets(kind) {   // where it can be done, on the board
+  const options = question.actions.map(([, k, value], i) => ({ k, value, i })).filter(o => o.k === kind);
+  const land = node => game.layout.tiles.filter(t => t.nodes.includes(node) && t.number).map(t => `${plain(t.resource)} ${t.number}`).join(", ");
+  if (kind === "MOVE_ROBBER") {
+    const tiles = new Map();
+    for (const o of options) tiles.set(o.value[0].join(), [...(tiles.get(o.value[0].join()) || []), o]);
+    for (const t of game.layout.tiles) {
+      const here = tiles.get(t.coordinate.join()); if (!here) continue;
+      const victims = here.map(o => o.value[1]).filter(Boolean).map(cap);
+      const g = target(`${plain(t.resource || "DESERT")}${t.number ? ` ${t.number}` : ""}${victims.length ? `, to rob ${victims.join(" or ")}` : ""}`, () => here.length === 1 ? send({ action: here[0].i }) : robWhom(here));
+      svg("polygon", { class: "spot", points: hexagon(t.x, t.y, .8) }, g);
+    }
+  } else for (const { value, i } of options) {
+    if (kind === "BUILD_ROAD") {
+      const [[x1, y1], [x2, y2]] = value.map(n => game.layout.nodes[n]), at = (a, b, k) => a + (b - a) * k;
+      const g = target("A road here", () => send({ action: i })), line = { x1: at(x1, x2, .22), y1: at(y1, y2, .22), x2: at(x1, x2, .78), y2: at(y1, y2, .78) };
+      svg("circle", { cx: (x1 + x2) / 2, cy: (y1 + y2) / 2, r: .3, fill: "none" }, g);   // easier to hit
+      svg("line", { class: "under", ...line }, g); svg("line", { class: "spot", ...line }, g);
+    } else {
+      const [x, y] = game.layout.nodes[value];
+      svg("circle", { class: "spot", cx: x, cy: y, r: kind === "BUILD_CITY" ? .3 : .17, ...(kind === "BUILD_CITY" ? { "fill-opacity": .35 } : {}) }, target(land(value) || "by the sea", () => send({ action: i })));
+    }
+  }
+}
+function robWhom(options) {
+  $("targets").replaceChildren(); const box = $("move"); box.replaceChildren();
+  html("h2", "", box, "Whom do you rob?"); const row = html("div", "choices", box);
+  for (const { value, i } of options) { const b = button(row, "", () => send({ action: i })); dot(value[1], b); b.append(cap(value[1])); }
+  button(row, "Another tile", () => { drawn = ""; drawMove(); });
+}
+function drawMove() {
+  const box = $("move"), last = at >= game.frames.length - 1, on = Boolean(human) && !game.result && !stopped;
+  $("minds").hidden = on; box.hidden = !on;
+  const ready = on && question && last, state = !on ? "" : ready ? question.id : question ? "behind" : last && !answered ? "wait" : last ? "sent" : "watch";
+  document.title = ready ? "Your turn \u2013 spade_catan" : "spade_catan";
+  if (state === drawn) return;
+  drawn = state; $("targets").replaceChildren(); box.replaceChildren(); box.classList.toggle("mine", Boolean(ready));
+  if (!on) return;
+  box.style.setProperty("--own", `var(--${human})`);
+  if (!ready) {
+    html("h2", "", box, question ? "You are next" : "The others play"); html("p", "", box, question ? "First, see what they did." : "You will choose here when it is your turn.");
+    if (!last) button(box, "Go to now", () => { show(game.frames.length - 1); setPlaying(true); }, "wide-button");
+    return;
+  }
+  if (!game.frames.length) $("news").textContent = "You start";
+  const error = question.error || wrong; wrong = "";
+  ({ move: drawTurn, offer: drawOffer, proposals: drawProposals })[question.about](box);
+  if (error) box.children[0].after(html("p", "wrong", null, error[0].toUpperCase() + error.slice(1) + "."));
+}
+function drawTurn(box) {
+  const by = {}; question.actions.forEach(([, kind, value], i) => (by[kind] ||= []).push({ value, i }));
+  const kinds = Object.keys(by), only = kinds.length === 1 && kinds[0], first = kind => () => send({ action: by[kind][0].i });
+  if (only in PLACES) {
+    html("h2", "", box, { BUILD_SETTLEMENT: "Place a settlement", BUILD_CITY: "Build a city", BUILD_ROAD: "Place a road", MOVE_ROBBER: "Move the robber" }[only]);
+    html("p", "", box, PLACES[only] + "."); return drawTargets(only);
+  }
+  if (only === "DISCARD_RESOURCE") {
+    html("h2", "", box, "Discard a card"); html("p", "", box, "A 7 came out, and you had more than 7 cards. You are asked for one at a time.");
+    const row = html("div", "choices", box);
+    for (const { value, i } of by[only]) { const b = button(row, "", () => send({ action: i })); icon(value, b); b.append(`${cap(value)} (${question.hand[RESOURCES.indexOf(value)]})`); }
+    return;
+  }
+  html("h2", "", box, "Your turn");
+  if (mode && !by[mode]) mode = "";
+  if (by.ROLL) button(box, "Roll the dice", first("ROLL"), "main wide-button");
+  else {
+    const build = html("div", "build", box);
+    for (const kind in BUILD) {
+      const b = button(build, BUILD[kind], kind in PLACES ? () => switchTo(kind) : first(kind)); b.disabled = !by[kind];
+      if (kind in PLACES) b.setAttribute("aria-pressed", mode === kind);
+      cardsOf(html("span", "", b), COST[kind]);
+    }
+  }
+  if (mode in PLACES) { html("p", "", box, PLACES[mode] + "."); drawTargets(mode); }
+  const cards = Object.keys(CARDS).filter(kind => by[kind]);
+  if (cards.length) {
+    html("h3", "", box, "Your development cards"); const row = html("div", "choices", box); row.style.marginTop = 0;
+    for (const kind of cards) {
+      const choice = by[kind][0].value !== null, b = button(row, CARDS[kind], choice ? () => switchTo(kind) : first(kind));
+      if (choice) b.setAttribute("aria-pressed", mode === kind);
+    }
+    if (mode in CARDS) {
+      html("p", "", box, mode === "PLAY_MONOPOLY" ? "Everybody gives you all their cards of:" : "Take from the bank:"); const options = html("div", "choices", box); options.style.marginTop = "6px";
+      for (const { value, i } of by[mode]) { const b = button(options, "", () => send({ action: i })), names = [value].flat(); names.forEach(r => icon(r, b)); b.setAttribute("aria-label", names.map(plain).join(" and ")); b.title = names.map(plain).join(" and "); }
+    }
+  }
+  if (by.MARITIME_TRADE) {
+    html("h3", "", box, "Trade with the bank"); const row = html("div", "choices", box), gives = new Map(); row.style.marginTop = 0;
+    for (const o of by.MARITIME_TRADE) { const n = o.value.slice(0, 4).filter(Boolean).length, key = `${n} ${o.value[0]}`; gives.set(key, [...(gives.get(key) || []), o]); }
+    const wants = html("div", "choices", box); wants.style.marginTop = "6px";
+    for (const [key, options] of gives) {
+      const [n, name] = key.split(" "), b = button(row, n, () => {
+        for (const other of row.children) other.setAttribute("aria-pressed", other === b);
+        wants.replaceChildren(html("span", "", null, "for one:"));
+        for (const { value, i } of options) { const w = button(wants, "", () => send({ action: i })); icon(value[4], w); w.setAttribute("aria-label", `${n} ${plain(name)} for 1 ${plain(value[4])}`); w.title = plain(value[4]); }
+      }); icon(name, b); b.setAttribute("aria-pressed", false); b.setAttribute("aria-label", `Give ${n} ${plain(name)}`);
+    }
+  }
+  if (question.can_trade && sum(question.hand)) {
+    draft.give = draft.give.map((n, i) => Math.min(n, question.hand[i]));
+    const update = () => { redraw.forEach(f => f()); propose.disabled = !sum(draft.give) || !sum(draft.want); };
+    html("h3", "", box, "Offer the others"); const redraw = [steppers(box, "give", question.hand, () => update())];
+    html("h3", "", box, "in exchange for"); redraw.push(steppers(box, "want", [9, 9, 9, 9, 9], () => update()));
+    const propose = button(box, "Propose the trade", () => send({ offer: { ...draft } }), "wide-button"); update();
+  }
+  if (by.END_TURN) button(box, "End your turn", () => { draft = { give: [0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0] }; mode = ""; first("END_TURN")(); }, "main wide-button");
+}
+function drawOffer(box) {
+  const { offer, proposer } = question, title = html("h2", "", box); dot(proposer, title); title.append(`${cap(proposer)} offers a trade`);
+  html("p", "", box, `You would get ${amounts(offer.give)} for your ${amounts(offer.want)}.`);
+  const clock = html("p", "", box), id = question.id, count = () => { if (question?.id !== id || !clock.isConnected) return; clock.textContent = `${Math.max(0, Math.ceil((limit - performance.now()) / 1000))} seconds to answer`; setTimeout(count, 500); };
+  clock.setAttribute("aria-live", "off"); count();
+  const row = html("div", "choices", box); button(row, "Accept", () => send({ answer: "accept" }), "main"); button(row, "Refuse", () => send({ answer: "refuse" }));
+  html("h3", "", box, `Or ask for something else for your ${amounts(offer.want)}`);
+  draft = { give: [0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0] };
+  const most = offer.want.map(n => n ? 0 : 9), update = () => { redraw(); counter.disabled = !sum(draft.give); }, redraw = steppers(box, "give", most, () => update());
+  const counter = button(box, "Send the counter-offer", () => { const give = draft.give; draft = { give: [0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0] }; send({ answer: "counter", give }); }, "wide-button"); update();
+}
+function drawProposals(box) {
+  html("h2", "", box, "They answered"); html("p", "", box, `You offered ${amounts(question.offer.give)} for ${amounts(question.offer.want)}.`);
+  for (const [color, { give, want }] of Object.entries(question.proposals)) {
+    const same = give.join() === question.offer.give.join() && want.join() === question.offer.want.join(), b = button(box, "", () => send({ choose: color }), "wide-button");
+    dot(color, b); b.append(same ? `Trade with ${cap(color)}` : `${cap(color)} asks for ${amounts(give)} instead`);
+  }
+  button(box, "None of them", () => send({ choose: null }), "wide-button");
+}
+
 // ----- playing -----
 function show(index, animate = false) {
   if (!game.frames.length) return;
   const previous = game.frames[at];
   at = Math.max(0, Math.min(index, game.frames.length - 1));
+  shown = performance.now();
   const frame = game.frames[at], last = at === game.frames.length - 1 && Boolean(game.result);
   const step = Number($("speed").value), ms = animate && step >= 100 && !calm.matches && !document.hidden ? Math.min(step, 800) : 0;
   const where = ms ? places() : null;
   drawPieces(frame, ms); drawDice(at, ms); drawPlayers(frame, ms); drawLog(ms); drawMind(frame);
+  drawMove();
   if (ms) effects(frame, previous, where, ms); else $("air").replaceChildren();
   const winner = game.result?.winning_color;
   $("news").textContent = last ? `${winner ? cap(winner) : "Nobody"} wins` : say(frame.action);
@@ -1125,6 +1330,7 @@ function tick() {
     if ($("end").hidden) show(at, true);   // the result came after the last step
     return setPlaying(false);
   } else if (stopped) {
+    question = null; drawMove();
     $("news").textContent = stopped;
     return setPlaying(false);
   }
@@ -1152,6 +1358,7 @@ document.addEventListener("keydown", event => {
   if (event.key === "ArrowRight") jump(at + 1, true);
 });
 
+let polling, asking = false, shown = 0;
 function receive(data) {
   if (data.layout && !game.layout) { game.layout = data.layout; drawLand(); }
   game.frames.push(...data.frames);
@@ -1161,15 +1368,31 @@ function receive(data) {
   Object.assign(game.styles, data.styles);
   $("seek").max = Math.max(game.frames.length - 1, 0);
   if (game.frames.length && (data.frames.length || data.result)) drawChart();
+  human = data.human || "";
+  if (!human) return;
+  question = data.question && data.question.id !== answered ? data.question : null;
+  if (question) answered = "";
+  if (question?.seconds != null) {
+    limit = performance.now() + question.seconds * 1000;
+    if (question.seconds < 35 && at < game.frames.length - 1) show(game.frames.length - 1);   // there is no time for the past
+  }
+  if (playing && data.frames.length && performance.now() - shown > Number($("speed").value)) tick();   // at once
+  drawMove();
 }
 async function follow() {
+  if (asking) return;   // it is already on its way
+  asking = true; clearTimeout(polling);
   try {
-    const answer = await fetch(`game?since=${game.frames.length}`);
-    const data = await answer.json();
+    let data = await (await fetch(`game?since=${game.frames.length}`)).json();
     if (data.error) throw Object.assign(new Error(data.error), { gone: true });
-    receive(data); stopped = data.stopped || "";
+    if (data.human && data.result) {   // now everything can be seen: also the past
+      data = await (await fetch("game?since=0")).json();
+      game.frames.length = 0; $("players").replaceChildren(); for (const color in seats) delete seats[color];
+    }
+    stopped = data.stopped || ""; receive(data);
   } catch (error) { console.warn("The board agent does not answer", error); if (error.gone) stopped = "This game was forgotten"; }
-  if (!game.result && !stopped) setTimeout(follow, 500);
+  asking = false;
+  if (!game.result && !stopped) polling = setTimeout(follow, human ? 250 : 500);
 }
 if (LOBBY) { $("lobby").href = LOBBY; $("lobby").hidden = false; }
 if (SAVED) receive(SAVED); else follow();

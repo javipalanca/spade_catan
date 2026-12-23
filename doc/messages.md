@@ -107,3 +107,20 @@ offer of another).
 ```json
 {"about": "decision", "style": "mine", "notes": [{"kind": "rule", "text": "I can roll"}]}
 ```
+
+## A person that plays: `catan-human`
+
+Between a [`HumanPlayer`](api.md#humanplayer) and its board. The player sends a `request`
+with a question, in a new `thread`, and the board answers with an `inform` in the same one:
+
+| `about` | The question also has | The answer |
+|---|---|---|
+| `move` | `actions`, `can_trade`, `hand` | `{"action": 0}`, its position in `actions`, or `{"offer": {"give": [...], "want": [...]}}` |
+| `offer` | `offer`, `proposer`, `hand` | `{"answer": "accept"}`, `{"answer": "refuse"}` or `{"answer": "counter", "give": [...]}` |
+| `proposals` | `offer`, `proposals` by color, `hand` | `{"choose": "BLUE"}`, or `null` for none |
+
+`seconds` is the time to answer, or `null`. After a wrong answer the player asks again, with
+the reason in `error`. A `cancel` tells that the question is over.
+
+From another program, `GET /game` has the `question`, with its `id`, and `POST /answer`
+takes the answer with that `id`. Under `spade-catan web`, both are in `/games/ID/`.

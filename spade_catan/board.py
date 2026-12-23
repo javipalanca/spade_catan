@@ -1,5 +1,6 @@
 """An agent that shows the game in the browser."""
 
+import asyncio
 import json
 import math
 from collections import deque
@@ -15,16 +16,19 @@ from spade.template import BaseTemplate
 from .player import bare
 from .protocol import (
     GAME,
+    HUMAN,
     MIND,
     TRADE,
     Offer,
     body_of,
     describe,
+    make_message,
     performative_of,
     template,
 )
 from .spectator import SpectatorAgent, narrate
 from .stats import game_stats
+from .web import guarded, read_json, refuse
 
 #: Where each corner is, in degrees (the hexagons stand on a vertex, y goes down).
 CORNERS = {
@@ -44,6 +48,9 @@ class BoardAgent(SpectatorAgent):
     process it also shows their negotiations, which nobody else can see. Players tell it
     how they reason if it is one of their ``mind_readers``, and the referee what cards
     they have if it is one of its ``hand_viewers``.
+
+    If one of the players is a person, it plays in this page. Until the game ends the
+    page hides then what that person must not see.
     """
 
     def __init__(self, *args: Any, web_port: int | None = None, **kwargs: Any) -> None:
@@ -58,6 +65,9 @@ class BoardAgent(SpectatorAgent):
         self._talks: deque[list[dict[str, str]]] = deque()  # one per step sent
         self._thoughts: list[dict[str, Any]] = []  # since the last step
         self._styles: dict[str, str] = {}  # color -> kind of player
+        self.human: str | None = None  # the JID of the person that plays here
+        self.question: dict[str, Any] | None = None  # what the person has to decide
+        self._deadline: float | None = None  # of the question
         self._asked: dict[str, Offer] = {}  # negotiation -> the first offer
 
     async def setup(self) -> None:
@@ -66,6 +76,7 @@ class BoardAgent(SpectatorAgent):
         if self.web_port:
             self.web.add_get("/", self._page, None, raw=True)
             self.web.add_get("/game", self._game, None, raw=True)
+            self.web.add_post("/answer", guarded(self.take_answer), None, raw=True)
             await self.web.start(port=self.web_port)
 
     async def stop(self, *args: Any, **kwargs: Any) -> None:
@@ -74,12 +85,25 @@ class BoardAgent(SpectatorAgent):
 
     def what_i_hear(self) -> BaseTemplate:
         # In one mailbox: a thought must be read before the step that it explains.
-        return super().what_i_hear() | template(MIND)
+        return super().what_i_hear() | template(MIND) | template(HUMAN)
 
     def on_other(self, msg: Message) -> None:
         if msg.get_metadata("protocol") == MIND:
             thought = {"jid": bare(msg.sender), "decision": msg.thread or None}
             self._thoughts.append({**body_of(msg), **thought})
+            if self._thoughts[-1].get("style") == "human":
+                self.human = bare(msg.sender)  # it says hello before the first step
+        elif bare(msg.sender) == self.human:
+            self._on_question(msg)
+
+    def _on_question(self, msg: Message) -> None:
+        if performative_of(msg) == "request":
+            self.question = {**body_of(msg), "id": msg.thread}
+            left = self.question.get("seconds")
+            now = asyncio.get_running_loop().time()
+            self._deadline = None if left is None else now + left
+        elif self.question and self.question["id"] == msg.thread:
+            self.question = None
 
     # ----- the game -----
     def on_before(self, body: dict[str, Any]) -> None:
@@ -127,6 +151,7 @@ class BoardAgent(SpectatorAgent):
 
     def on_after(self, body: dict[str, Any]) -> None:
         self.result = body
+        self.question = None
         if self.frames:
             self.stats = game_stats(self.snapshot())
         self.container.remove_message_hook(self)
@@ -175,6 +200,35 @@ class BoardAgent(SpectatorAgent):
         self._talk.append({"color": color, "text": text})
 
     # ----- the page -----
+    def visible(self, since: int = 0) -> dict[str, Any]:
+        """The ``snapshot()``, without what a person that is playing must not see."""
+        game = self.snapshot(since)
+        color = self._colors.get(self.human)
+        if color is None:
+            return game
+        game["human"] = color
+        if self.result:
+            return game
+        if self.question:
+            left = self.question.get("seconds")
+            if left is not None:
+                left = max(self._deadline - asyncio.get_running_loop().time(), 0)
+            game["question"] = {**self.question, "seconds": left}
+        game["frames"] = [hide(frame, color) for frame in game["frames"]]
+        return game
+
+    async def take_answer(self, request: web.Request) -> web.Response:
+        """What the person chose: ``{"id": of the question, ...}``."""
+        answer = await read_json(request)
+        over = not self.question or answer.get("id") != self.question["id"]
+        if over or not self.is_alive():
+            raise refuse(web.HTTPConflict, "that question is over")
+        question, self.question = self.question, None
+        await self.send(
+            make_message(self.human, HUMAN, "inform", question["id"], answer)
+        )
+        return web.json_response({})
+
     def snapshot(self, since: int = 0) -> dict[str, Any]:
         return {
             "layout": self.layout,
@@ -196,7 +250,23 @@ class BoardAgent(SpectatorAgent):
             since = max(int(request.query.get("since", 0)), 0)
         except ValueError:
             raise web.HTTPBadRequest(text="since must be a number") from None
-        return web.json_response(self.snapshot(since))
+        return web.json_response(self.visible(since))
+
+
+def hide(frame: dict[str, Any], color: str) -> dict[str, Any]:
+    """A step as ``color`` sees it: only its cards, and nobody's reasoning."""
+    hands = frame["hands"] or {}
+    secret = {
+        c: hand["development"].get("VICTORY_POINT", 0)
+        for c, hand in hands.items()
+        if c != color
+    }
+    return {
+        **frame,
+        "hands": {c: hand for c, hand in hands.items() if c == color},
+        "points": {c: n - secret.get(c, 0) for c, n in frame["points"].items()},
+        "thoughts": [],
+    }
 
 
 def replay(game: dict[str, Any]) -> str:
