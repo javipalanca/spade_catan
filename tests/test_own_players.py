@@ -128,3 +128,10 @@ def test_one_process_per_agent(folder, port):
     assert game["styles"] == {"RED": "Agent", "BLUE": "bdi mine"}
     assert game["frames"][-1]["hands"]
     assert any(frame["thoughts"] for frame in game["frames"])
+
+
+def test_the_whole_path(folder):
+    """Also in Windows, where it has another colon: C:\\..."""
+    assert player_factory(f"{folder / 'own_players.py'}:Agent").__name__ == "Agent"
+    with pytest.raises(ValueError, match=r"cannot load Mine from C:.nowhere.mine\.py"):
+        player_factory("C:\\nowhere\\mine.py:Mine")

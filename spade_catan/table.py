@@ -54,11 +54,12 @@ def player_factory(
     if kind == "human":
         return HumanPlayer
     if name != "llm":
-        if name in KINDS or not detail:
+        place, _, cls = kind.rpartition(":")  # in Windows, C: has one too
+        if name in KINDS or not place or not cls:
             raise ValueError(
                 f"{kind!r} is not one of {', '.join(KINDS)}, nor FILE.py:CLASS"
             )
-        return _own_player(name, detail)
+        return _own_player(place, cls)
     try:
         from spade_llm.providers import LLMProvider
 
