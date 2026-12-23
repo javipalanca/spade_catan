@@ -15,11 +15,11 @@ h1 { margin: 0; font-size: 24px; line-height: 1.2; } header p { margin: 0 auto 0
 h2 { margin: 0; font-size: 16px; }
 .panel { min-width: 0; min-height: 0; background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgb(9 42 54 / .22); }
 /* not those of the editor */
-:where(header, #side, #bar, #clash, #results, #welcome, dialog) :is(button, select, input, .button) { font: inherit; color: var(--ink); border: 0; border-radius: 9px; height: 38px; padding: 0 12px; background: var(--well); }
-:where(header, #side, #bar, #clash, #results, #welcome, dialog) :is(button, .button) { display: inline-flex; align-items: center; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
-:where(header, #side, #bar, #clash, #results, #welcome, dialog) :is(button, .button):hover { background: #e2d9c3; } :where(header, #side, #bar, #clash, #results, #welcome, dialog) button:disabled { opacity: .5; cursor: default; }
+:where(header, #side, #bar, #clash, #blocks, #results, #welcome, dialog) :is(button, select, input, .button) { font: inherit; color: var(--ink); border: 0; border-radius: 9px; height: 38px; padding: 0 12px; background: var(--well); }
+:where(header, #side, #bar, #clash, #blocks, #results, #welcome, dialog) :is(button, .button) { display: inline-flex; align-items: center; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
+:where(header, #side, #bar, #clash, #blocks, #results, #welcome, dialog) :is(button, .button):hover { background: #e2d9c3; } :where(header, #side, #bar, #clash, #blocks, #results, #welcome, dialog) button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 3px solid #ef8a17; outline-offset: 2px; }
-:where(header, #side, #bar, #clash, #results, #welcome, dialog) button.go { background: var(--ink); color: #fff; } :where(header, #side, #bar, #clash, #results, #welcome, dialog) button.go:hover { background: #31464f; }
+:where(header, #side, #bar, #clash, #blocks, #results, #welcome, dialog) button.go { background: var(--ink); color: #fff; } :where(header, #side, #bar, #clash, #blocks, #results, #welcome, dialog) button.go:hover { background: #31464f; }
 [hidden] { display: none !important; }
 #side { padding: 14px 10px; overflow-y: auto; }
 #side button { width: 100%; } #files { margin: 8px 0 12px; }
@@ -31,6 +31,20 @@ h2 { margin: 0; font-size: 16px; }
 #clash { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #fbe6c6; }
 #clash span { margin-right: auto; }
 #editor { grid-row: 3; min-height: 0; min-width: 0; }
+#view { display: flex; background: var(--well); border-radius: 9px; } #view button { background: none; } #view button[aria-pressed=true] { background: var(--ink); color: #fff; }
+#blocks { grid-row: 3; overflow-y: auto; padding: 6px 18px 24px; background: #fffdf7; }
+#blocks h3 { margin: 18px 0 2px; font-size: 17px; } #blocks p { margin: 2px 0; } #blocks ol { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+#blocks .note { margin-top: 6px; color: var(--soft); font-size: 13.5px; }
+.rule { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 11px; background: var(--well); } .rule.wrong { box-shadow: inset 0 0 0 2px var(--bad); } .rule.dragged { opacity: .45; } .rule.over { box-shadow: 0 0 0 3px #ef8a17; }
+.grip { cursor: grab; padding: 5px 2px; color: var(--soft); user-select: none; } .main-part { flex: 1; min-width: 0; display: grid; gap: 6px; } .main-part pre { margin: 0; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .line > b { min-width: 24px; } .line > i { color: var(--soft); }
+.chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 34px; padding: 3px 4px 3px 10px; border-radius: 9px; } .chip.when { background: #cfe3ea; } .chip.do { background: #d3e6cf; }
+#blocks :is(button, select, input) { height: 28px; padding: 0 7px; border-radius: 7px; background: #fffdf7; font-size: 14px; max-width: 100%; } #blocks input { border: 1px solid var(--line); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+#blocks .chip button { padding: 0 6px; background: none; font-weight: 500; } #blocks .not { color: var(--soft); } #blocks .not[aria-pressed=true] { background: var(--bad); color: #fff; } #blocks .more { background: none; color: var(--soft); border: 1px dashed #a59d86; width: 92px; }
+@media (hover: hover) { .chip:not(:hover, :focus-within) .not[aria-pressed=false] { position: absolute; opacity: 0; pointer-events: none; } }
+.tools { display: flex; gap: 2px; } #blocks .tools button { background: none; } #blocks .tools button:hover { background: #fffdf7; } .group > .line button { background: var(--well) !important; }
+.hint { color: #8a4b00; font-size: 13.5px; } .goal { margin-top: 22px; } .said { position: sticky; top: 4px; z-index: 1; padding: 8px 12px; border-radius: 9px; background: var(--bad); color: #fff; }
+@media (max-width: 640px) { .rule { flex-wrap: wrap; } .main-part { flex-basis: 80%; } }
 #welcome { padding: 34px; overflow: auto; grid-row: 1 / -1; } #welcome h2 { font-size: 22px; }
 .templates { display: grid; gap: 8px; margin-top: 16px; max-width: 460px; } .templates button { height: auto; padding: 11px 14px; white-space: normal; text-align: left; }
 #results { padding: 16px 18px; overflow-y: auto; }
@@ -57,9 +71,10 @@ dialog label { display: block; font-weight: 600; font-size: 14px; margin-top: 14
   <section id="work" class="panel" aria-label="Editor">
     <div id="welcome" hidden><h2>Write your first agent</h2><p>Start from one that already plays, change it, and try it.</p><div class="templates" id="templates"></div></div>
     <div id="bar" hidden><h2 id="name"></h2><small id="state" role="status"></small>
-      <select id="player" aria-label="Which player of this file"></select><button id="save" title="Ctrl+S">Save</button><button id="try" class="go" title="Ctrl+Enter">Try it</button></div>
+      <div id="view" role="group" aria-label="View"><button id="as-blocks">Blocks</button><button id="as-code">Code</button></div><select id="player" aria-label="Which player of this file"></select><button id="save" title="Ctrl+S">Save</button><button id="try" class="go" title="Ctrl+Enter">Try it</button></div>
     <div id="clash" role="alert" hidden><span id="why"></span><button id="theirs">Open the other</button><button id="mine">Keep mine</button></div>
     <div id="editor" hidden></div>
+    <div id="blocks" hidden></div>
   </section>
   <aside id="results" class="panel" aria-label="Results" aria-live="polite"></aside>
 </main>
@@ -70,6 +85,7 @@ dialog label { display: block; font-weight: 600; font-size: 14px; margin-top: 14
   <div class="actions"><button class="go">Create</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
 <script type="module">
 import * as monaco from "./workshop/monaco/monaco.js";
+import { mount } from "./workshop/blocks.js";
 if (location.search) history.replaceState(null, "", "workshop");   // the key is already in a cookie
 self.MonacoEnvironment = { getWorker: () => new Worker("workshop/monaco/worker.js") };
 const $ = id => document.getElementById(id);
@@ -133,13 +149,35 @@ const open = new Map();   // name -> { model, version, saved, view }
 let files = [], current = null, folder = "";
 const file = () => open.get(current), dirty = f => f.model.getValue() !== f.saved;
 
+// ----- as blocks, for AgentSpeak -----
+let visual = localStorage.getItem("workshop-view") !== "code";
+const inBlocks = () => visual && current?.endsWith(".asl");
+const blocks = mount($("blocks"), { get: () => file().model.getValue(), set(text) {
+  const { model } = file(), old = model.getValue(); let a = 0, b = 0; const most = Math.min(old.length, text.length);
+  while (a < most && old[a] === text[a]) a++;
+  while (b < most - a && old.at(-1 - b) === text.at(-1 - b)) b++;
+  model.pushStackElement(); model.pushEditOperations([], [{ range: monaco.Range.fromPositions(model.getPositionAt(a), model.getPositionAt(old.length - b)), text: text.slice(a, text.length - b) }], () => null); model.pushStackElement();
+}, code(line) { look_as(false); go(line); } });
+const marks = () => editors.getModelMarkers({ resource: file().model.uri }).map(m => ({ line: m.startLineNumber, message: m.message }));
+function look_as(blocked) { visual = blocked; localStorage.setItem("workshop-view", blocked ? "blocks" : "code"); if (inBlocks()) blocks.problems(marks()); draw(); if (!inBlocks()) pad.focus(); }
+function go(line, column) { if (inBlocks()) return blocks.reveal(line); pad.revealLineInCenter(line); pad.setPosition({ lineNumber: line, column: column || 1 }); pad.focus(); }
+$("as-blocks").onclick = () => look_as(true); $("as-code").onclick = () => look_as(false);
+document.addEventListener("keydown", event => {   // the editor has its own
+  if (!(event.ctrlKey || event.metaKey) || !inBlocks() || $("ask").open) return;
+  const key = event.key.toLowerCase(), typing = event.target.matches("input");
+  if (key === "s") save(); else if (key === "enter") $("try").click(); else if (typing) return;
+  else if (key === "z") { event.shiftKey ? file().model.redo() : file().model.undo(); blocks.draw(); } else if (key === "y") { file().model.redo(); blocks.draw(); } else return;
+  event.preventDefault();
+});
+
 function draw() {
   $("files").replaceChildren();
   for (const { name } of files) {
     const f = open.get(name), button = html("button", "", $("files"), name + (f && dirty(f) ? " •" : ""));
     button.title = name; button.setAttribute("aria-current", name === current); button.onclick = () => show(name);
   }
-  const none = !current; $("welcome").hidden = !none; $("bar").hidden = $("editor").hidden = none; if (none) return;
+  const none = !current; $("welcome").hidden = !none; $("bar").hidden = $("editor").hidden = $("blocks").hidden = none; if (none) return;
+  $("editor").hidden = inBlocks(); $("blocks").hidden = !inBlocks(); $("view").hidden = !current.endsWith(".asl"); $("as-blocks").setAttribute("aria-pressed", visual); $("as-code").setAttribute("aria-pressed", !visual);
   $("name").textContent = current; $("state").textContent = dirty(file()) ? "Not saved" : "Saved";
   const players = files.find(f => f.name === current)?.players || [], chosen = $("player").value;
   $("player").replaceChildren(); for (const kind of players) html("option", "", $("player"), label(kind)).value = kind;
@@ -157,8 +195,11 @@ async function show(name) {
     }
     if (current) file().view = pad.saveViewState();
     current = name; $("clash").hidden = true; localStorage.setItem("workshop", name);
-    pad.setModel(file().model); if (file().view) pad.restoreViewState(file().view); draw(); later(name); pad.focus();
+    pad.setModel(file().model); if (file().view) pad.restoreViewState(file().view); if (inBlocks()) { $("blocks").scrollTop = 0; blocks.problems(marks()); } draw(); later(name); if (!inBlocks()) pad.focus();
   } catch (error) { say(error); }
+}
+function keep(change) {   // where the keyboard was
+  const key = document.activeElement?.dataset?.key; change(); if (key) $("blocks").querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
 }
 const timers = {};
 function later(name) {
@@ -173,6 +214,7 @@ function mark(model, owner, problems) {
     const line = Math.min(p.line, model.getLineCount()), end = model.getLineMaxColumn(line), start = Math.min(p.column || model.getLineFirstNonWhitespaceColumn(line) || 1, Math.max(end - 1, 1));
     return { severity: MarkerSeverity.Error, message: p.message, startLineNumber: line, endLineNumber: line, startColumn: start, endColumn: Math.max(end, start + 1) };
   }));
+  if (inBlocks() && model === file().model && !$("blocks").contains(document.activeElement?.closest("#blocks input"))) keep(() => blocks.problems(marks()));
 }
 async function save(over) {
   const f = file(), name = current; if (!f) return false;
@@ -186,13 +228,13 @@ async function save(over) {
     return false;
   }
 }
-$("theirs").onclick = async () => { const f = file(), { text, version } = await ask(`workshop/files/${current}`); f.version = version; f.model.setValue(text); f.saved = f.model.getValue(); $("clash").hidden = true; draw(); };
+$("theirs").onclick = async () => { const f = file(), { text, version } = await ask(`workshop/files/${current}`); f.version = version; f.model.setValue(text); f.saved = f.model.getValue(); $("clash").hidden = true; if (inBlocks()) blocks.draw(); draw(); };
 $("mine").onclick = async () => { const { version } = await ask(`workshop/files/${current}`); save(version); };
 $("save").onclick = () => save();
 async function look() {   // another editor may have changed them
   try {
     await list(); const f = file();
-    if (f && !dirty(f) && files.some(x => x.name === current)) { const { text, version } = await ask(`workshop/files/${current}`); if (version !== f.version && !dirty(f)) { f.version = version; f.model.setValue(text); f.saved = f.model.getValue(); } }
+    if (f && !dirty(f) && files.some(x => x.name === current)) { const { text, version } = await ask(`workshop/files/${current}`); if (version !== f.version && !dirty(f)) { f.version = version; f.model.setValue(text); f.saved = f.model.getValue(); if (inBlocks()) blocks.draw(); } }
     draw();
   } catch { }
 }
@@ -248,7 +290,7 @@ function report(data, player, id) {
   if (result) { const { RED, BLUE } = result.points; html("p", "", out, `${result.winning_color === "RED" ? "It won" : "It lost"} a short game against heuristic, ${RED} to ${BLUE}, in ${count(result.turns, "turn")}.`); html("p", "soft", out, "One game says little: compare it to know if it is good."); }
   for (const p of problems) {
     const box = html("button", "problem", out); html("b", "", box, [p.file || "", p.line ? `line ${p.line}` : "", p.times > 1 ? `${p.times} times` : ""].filter(Boolean).join(", ")); box.append(p.message);
-    box.onclick = async () => { if (!files.some(f => f.name === p.file)) return; if (p.file !== current) await show(p.file); if (p.line) { pad.revealLineInCenter(p.line); pad.setPosition({ lineNumber: p.line, column: p.column || 1 }); } pad.focus(); };
+    box.onclick = async () => { if (!files.some(f => f.name === p.file)) return; if (p.file !== current) await show(p.file); if (p.line) go(p.line, p.column); };
     if (p.details) { const more = html("details", "", out); html("summary", "", more, "How it got there"); html("pre", "", more, p.details); }
   }
   for (const [name, f] of open) mark(f.model, "trial", problems.filter(p => p.file === name));

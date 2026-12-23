@@ -29,6 +29,9 @@ spade-catan play --players bdi:settler.asl,bdi,heuristic --web
 Each line is a plan: `+!goal : context <- actions.` When the goal arrives, the first plan whose context is true runs.
 [The AgentSpeak language](https://spadeagents.eu/docs/spade_bdi/guides/agentspeak/) explains the syntax.
 
+!!! tip "Without writing AgentSpeak"
+    [The workshop](workshop.md#bdi-agents-with-blocks) shows these programs as blocks, and you can change them there.
+
 ## Goals
 
 Your program needs plans for two goals, and has to answer each of them with **one** action:

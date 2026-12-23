@@ -15,7 +15,7 @@ other and compete. Write yours in twenty lines, and see how it thinks.
 - **Your own agents**: a Python class with one method, an AgentSpeak program, or anything that speaks XMPP.
 - **Many ways to reason**: BDI, language models, reactive rules and heuristics at the same table.
 - **Real negotiation**: offers and counter-offers between the agents, without a mediator.
-- **A workshop** in the browser to write your agents, try them and see their mistakes.
+- **A workshop** in the browser to write your agents, in Python or with BDI blocks, try them and see their mistakes.
 - **A web page** with every game, the reasoning behind each step and its statistics. You can play too.
 - **Comparisons** of many games, with their margin of error.
 

@@ -19,7 +19,7 @@ uvx ruff check .
 uvx ruff format .
 ```
 
-The tests play whole games, with an XMPP server that they start themselves. GitHub runs them on Linux, macOS and Windows.
+The test of the blocks needs Node.js, and is skipped without it. The others play whole games, with an XMPP server that they start themselves. GitHub runs them on Linux, macOS and Windows.
 
 ## The code
 
@@ -33,7 +33,7 @@ The tests play whole games, with an XMPP server that they start themselves. GitH
 | `protocol.py` | The messages, and the offers. |
 | `spectator.py`, `board.py`, `board.html` | Those who watch, and the page of a game. |
 | `lobby.py`, `lobby.html`, `web.py` | The page that launches games. |
-| `workshop.py`, `trial.py`, `workshop.html`, `templates/` | The workshop, and the process that tries an agent. |
+| `workshop.py`, `trial.py`, `workshop.html`, `blocks.js`, `templates/` | The workshop, and the process that tries an agent. |
 | `table.py`, `compare.py`, `config.py` | To play one game, or many. |
 | `stats.py` | The statistics and the saved games. |
 | `__main__.py` | The console. |

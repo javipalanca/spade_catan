@@ -26,7 +26,7 @@ Press **New agent** and choose what to start from. All of them already play:
 | A strategy, in Python | [Your own rules](strategies.md) |
 | Python, with its own way to trade | [Offers and answers](strategies.md#trade), over the `heuristic` player |
 | Python that waits for a service | [An asynchronous agent](asynchronous-agents.md) |
-| BDI, in AgentSpeak | [A short program](bdi.md) |
+| BDI, with blocks or in AgentSpeak | [A short program](bdi.md) |
 | BDI, the whole program of the bdi player | Changing the rules of the `bdi` player |
 
 The editor underlines the mistakes of syntax while you write. After `view.` and `self.` it suggests what you can use, and
@@ -37,6 +37,28 @@ puts its explanation beside.
 | ++ctrl+enter++ | Saves and tries the agent. |
 | ++ctrl+s++ | Saves it. |
 | ++ctrl+space++ | Suggests. |
+
+## BDI agents with blocks
+
+The files of AgentSpeak can be seen as **Blocks** or as **Code**. With the blocks you can write a BDI agent without knowing
+the language: each rule says *if* something is true, *do* something.
+
+![The rules of a BDI agent as blocks: the conditions in blue, the actions in green](../assets/images/blocks.webp)
+
+- **The order matters.** The first rule that applies is used. Move them with the arrows, or drag them by the dots.
+- **Add conditions and actions** from the lists at the end of each line. The lists have what the player
+  [can believe and do](bdi.md#beliefs), in words.
+- **+ not**, which appears when you point at a condition, asks for the opposite.
+- **That (G), do that (A)** are variables: where the same letter appears again in the rule, it is the same thing. *If my
+  only option is to do that (A), do that (A)*.
+- **Goals of your own** split the reasoning: *do: see “pursue”* runs the rules of that goal.
+- It warns of the rules that are never reached, and of the goals that could fail because no rule applies.
+
+Both views are the same file, and you can change from one to the other at any time. A block changes only its rule: the
+comments stay where they are, and what has no block, as a complex formula, is shown in AgentSpeak. ++ctrl+z++ undoes.
+
+To begin with something bigger, open the whole program of the `bdi` player and change, in *What I know*, what each thing is
+worth.
 
 ## Try
 

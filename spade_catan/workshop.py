@@ -36,7 +36,7 @@ TEMPLATES = {
     "strategy": ("A strategy, in Python", "templates/strategy.py"),
     "trader": ("Python, with its own way to trade", "templates/trader.py"),
     "asynchronous": ("Python that waits for a service", "templates/asynchronous.py"),
-    "bdi": ("BDI, in AgentSpeak", "templates/simple.asl"),
+    "bdi": ("BDI, with blocks or in AgentSpeak", "templates/simple.asl"),
     "bdi-full": ("BDI, the whole program of the bdi player", "bdi_player.asl"),
 }
 #: Whoever inherits from these is a player.

@@ -28,12 +28,12 @@ What is sent has to be `application/json`. A mistake is a 400, with the reason i
 
 ### The workshop
 
-With [`--workshop`](../guides/workshop.md). Only the first two answer without the cookie that the key gives.
+With [`--workshop`](../guides/workshop.md). Only the first two rows answer without the cookie that the key gives.
 
 | | |
 | --- | --- |
 | `GET /workshop?key=KEY` | The page. It gives the cookie. |
-| `GET /workshop/monaco/FILE` | The editor. |
+| `GET /workshop/monaco/FILE`, `/workshop/blocks.js` | The editor and the blocks. |
 | `GET /workshop/files` | The files, the players of each one, and the templates. |
 | `GET /workshop/files/NAME` | Its `text` and its `version`. |
 | `POST /workshop/files/NAME` | Creates it, from a `template`, or saves a `text` over the `version` that you know. If there is another, 409. |

@@ -136,6 +136,7 @@ class LobbyAgent(Agent):
         for add, path, handler in (
             (get, "/workshop", self._workshop_page),
             (get, "/workshop/monaco/{name}", self._monaco),
+            (get, "/workshop/blocks.js", self._blocks),
             (get, "/workshop/files", writes(self._files)),
             (get, "/workshop/files/{name}", writes(self._read_file)),
             (post, "/workshop/files/{name}", writes(self._write_file)),
@@ -412,6 +413,10 @@ class LobbyAgent(Agent):
             charset="utf-8",
             headers={"Cache-Control": "max-age=3600"},
         )
+
+    async def _blocks(self, request: web.Request) -> web.Response:
+        text = files(__package__).joinpath("blocks.js").read_text(encoding="utf-8")
+        return web.Response(text=text, content_type="text/javascript")
 
     async def _files(self, request: web.Request) -> web.Response:
         return web.json_response(
