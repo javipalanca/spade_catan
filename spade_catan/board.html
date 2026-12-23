@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spade_catan</title>
+<style>
+:root {
+  --sea: #2f8198; --shallow: #58a7b6; --paper: #fbf8ef; --well: #efe9da;
+  --ink: #1b2a31; --soft: #5b686d; --line: #ddd5c2;
+  --RED: #d2382c; --BLUE: #2563c9; --ORANGE: #ef8a17; --WHITE: #ffffff;
+  --out: cubic-bezier(.2, .8, .3, 1);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sea); color: var(--ink); font: 14px/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; height: 100dvh; padding: 16px; position: relative; overflow: clip; }
+.waves { position: fixed; inset: 0 -120px 0 0; opacity: .3; animation: drift 14s linear infinite; will-change: transform; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='64'%3E%3Cpath d='M12 18q7-7 14 0t14 0M72 50q7-7 14 0t14 0' fill='none' stroke='%23a9d8de' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+#water { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lively .waves, .lively .shallow { display: none; }
+main > .stage, main > aside { position: relative; }
+.cloud { position: absolute; left: 0; top: 0; width: 46%; aspect-ratio: 1.9; opacity: 0; pointer-events: none; will-change: transform;
+  background: radial-gradient(closest-side, rgb(12 40 52 / .3), rgb(12 40 52 / .22) 45%, transparent); }
+.lively .cloud { opacity: 1; animation: cloud 46s linear infinite; }
+.lively .cloud + .cloud { width: 34%; animation-duration: 61s; animation-delay: -34s; }
+@keyframes cloud { from { transform: translate(-110%, 20%) rotate(-12deg); } to { transform: translate(330%, 150%) rotate(-12deg); } }
+#boat { position: absolute; left: 5%; top: 43%; width: 46px; height: 46px; animation: sail 38s ease-in-out infinite alternate; }
+#boat svg { width: 100%; height: 100%; transform-origin: 50% 85%; animation: bob 3.4s ease-in-out infinite alternate; }
+@keyframes sail { from { transform: translate(-14px, 10px); } to { transform: translate(34px, -12px); } }
+@keyframes bob { from { transform: rotate(-5deg) translateY(1px); } to { transform: rotate(5deg) translateY(-2px); } }
+.still .cloud { display: none; } .still #boat, .still #boat svg { animation: none; }
+#life .alive { transform-box: fill-box; transform-origin: 50% 92%; }
+/* the camera: a flat board, or one that lies down while its things stand up */
+.tilt { position: absolute; inset: 0; }
+.deep .rim { display: none; }
+.board { cursor: grab; touch-action: pan-y; }
+.board.held { cursor: grabbing; user-select: none; }
+.camera { position: absolute; z-index: 1; right: 6px; top: 50%; transform: translateY(-50%); display: grid; overflow: hidden; }
+.camera button { background: none; border-radius: 0; width: 42px; padding: 0; }
+.camera button:hover { background: var(--well); }
+.camera button[aria-pressed=true] { background: var(--ink); color: #fff; }
+@keyframes drift { to { transform: translateX(-120px); } }
+
+.stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+header { display: flex; align-items: center; gap: 14px; min-height: 52px; color: #fff; }
+.dice { display: flex; gap: 6px; flex: none; }
+.dice svg { width: 44px; height: 44px; }
+#news { font-size: 23px; line-height: 1.2; font-weight: 650; min-width: 0; text-wrap: balance; }
+#turn { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.board { position: relative; flex: 1; min-height: 0; container-type: size; }
+.table { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; }
+.map { position: relative; flex: 1; min-height: 0; }
+.map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#life, #tokens, #pieces, #glow { pointer-events: none; }
+#pieces .piece { transition: opacity .2s; }
+#pieces[data-only=RED] .piece:not(.RED), #pieces[data-only=BLUE] .piece:not(.BLUE),
+#pieces[data-only=ORANGE] .piece:not(.ORANGE), #pieces[data-only=WHITE] .piece:not(.WHITE) { opacity: .16; }
+.pop { transform-box: fill-box; transform-origin: 50% 85%; }
+#robber { transition: transform .55s var(--out); }
+.own { fill: currentColor; }
+.own-dark { fill: color-mix(in srgb, currentColor 68%, #14202a); }
+.own-wall { fill: color-mix(in srgb, currentColor 20%, #f7efdf); }
+.own-pale { fill: color-mix(in srgb, currentColor 12%, #fffaf0); }
+.own-shade { fill: color-mix(in srgb, currentColor 35%, #8f887c); }
+.halo path { fill: #fff; stroke: #fff; stroke-width: 13; stroke-linejoin: round; }
+.edge { fill: #14202a; stroke: #14202a; stroke-width: 9; stroke-linejoin: round; }
+svg text { text-anchor: middle; font-weight: 700; }
+
+.panel { background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgb(9 42 54 / .22); }
+.controls { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 14px; }
+.buttons { display: flex; gap: 6px; }
+button, select { font: inherit; font-weight: 600; color: inherit; background: var(--well); border: 0; border-radius: 9px; height: 38px; padding: 0 12px; white-space: nowrap; cursor: pointer; transition: background .15s, transform .1s; }
+button:hover, select:hover { background: #e2d9c3; }
+button:active { transform: scale(.95); }
+.main { background: var(--ink); color: #fff; }
+.main:hover { background: #31464f; }
+#play { min-width: 74px; }
+:focus-visible { outline: 3px solid #f2c230; outline-offset: 2px; }
+.time { position: relative; height: 54px; }
+.time svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.time path { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+#seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; border-radius: 6px; }
+#seek::-webkit-slider-runnable-track { height: 54px; }
+#seek::-webkit-slider-thumb { appearance: none; width: 4px; height: 54px; border-radius: 2px; background: var(--ink); }
+#seek::-moz-range-thumb { width: 4px; height: 54px; border: 0; border-radius: 2px; background: var(--ink); }
+
+aside { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+#players { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.seat { position: relative; z-index: 1; padding: 9px 10px 8px; transition: transform .3s var(--out), box-shadow .3s; }
+.seat.turn { transform: scale(1.05); z-index: 2; box-shadow: 0 0 0 4px var(--own), 0 0 0 6px var(--ink), 0 10px 26px rgb(9 42 54 / .5); }
+.seat::after { content: "playing"; position: absolute; right: 9px; top: 9px; padding: 0 8px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; opacity: 0; transition: opacity .2s; }
+.seat.turn::after { opacity: 1; }
+.top { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 9px; align-items: center; }
+.points { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 21px; font-weight: 750; font-variant-numeric: tabular-nums; color: #fff; background: var(--own); }
+.WHITE .points { color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.ORANGE .points { color: var(--ink); }
+.name { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.name small { display: block; font-size: 12.5px; font-weight: 450; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { height: 4px; border-radius: 2px; background: #e0d8c5; overflow: hidden; margin: 7px 0; }
+.bar i { display: block; height: 100%; transform-origin: 0 50%; background: var(--own); transition: transform .5s var(--out); }
+.WHITE .bar i { background: var(--ink); }
+.hand { display: flex; gap: 5px; }
+.slot { position: relative; flex: 1; max-width: 40px; height: 40px; border-radius: 6px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .8), 0 1px 3px rgb(9 42 54 / .35); transition: opacity .2s; }
+.slot svg { width: 23px; height: 23px; margin-bottom: 9px; }
+.slot b { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; background: rgb(255 253 246 / .92); border-radius: 0 0 6px 6px; }
+.slot.none { opacity: .28; box-shadow: none; }
+.back { background: var(--ink); }
+.extra { display: flex; align-items: center; gap: 4px; height: 24px; margin-top: 7px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.devs { display: flex; gap: 3px; flex: 1; min-width: 0; }
+.dev { position: relative; width: 20px; height: 24px; border-radius: 4px; background: #6a4a8c; display: grid; place-items: center; color: #fff; font-size: 12px; }
+.dev svg { width: 15px; height: 15px; }
+.dev b { position: absolute; right: -4px; top: -5px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--ink); font-size: 10.5px; line-height: 14px; text-align: center; }
+.stat { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 6px; }
+.stat svg { width: 16px; height: 16px; }
+.stat.best { background: #f2c230; }
+.speech { position: absolute; left: 12px; top: calc(100% + 9px); width: max-content; max-width: 210px; padding: 4px 11px; border-radius: 4px 13px 13px 13px; background: #fff; box-shadow: 0 3px 10px rgb(9 42 54 / .4); font-weight: 600; font-size: 13px; pointer-events: none; z-index: 3; }
+.speech.deal { background: #dcefd6; }
+.speech:empty { display: none; }
+/* room at both sides of the island: they sit around it */
+@container (min-aspect-ratio: 27/20) {
+  .map { position: absolute; inset: 0; }
+  #players { display: block; }
+  .seat { position: absolute; width: clamp(184px, 20.5cqw, 250px); }
+  .seat:nth-child(1) { left: 6px; top: 4px; transform-origin: 0 0; }
+  .seat:nth-child(2) { right: 6px; top: 4px; transform-origin: 100% 0; }
+  .seat:nth-child(3) { right: 6px; bottom: 6px; transform-origin: 100% 100%; }
+  .seat:nth-child(4) { left: 6px; bottom: 6px; transform-origin: 0 100%; }
+  .seat:nth-child(n+3) .speech { top: auto; bottom: calc(100% + 9px); border-radius: 13px 13px 13px 4px; }
+  .seat:nth-child(2) .speech, .seat:nth-child(3) .speech { left: auto; right: 12px; }
+}
+
+.grow { flex: 1; min-height: 110px; display: flex; flex-direction: column; padding: 12px 6px 6px 14px; }
+.mind { flex: 1.3; }
+h2 { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+.scroll { overflow-y: auto; flex: 1; min-height: 0; padding-right: 8px; scrollbar-width: thin; scrollbar-color: #c9bfa8 transparent; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px rgb(27 42 49 / .75); margin-right: 8px; vertical-align: -1px; }
+.step { padding: 4px 8px; border-radius: 8px; contain: content; }
+.step:first-child { background: var(--well); }
+.said { width: fit-content; max-width: 94%; margin: 3px 0 3px 20px; padding: 4px 11px 4px 9px; border-radius: 4px 12px 12px 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.said.deal { background: #dcefd6; box-shadow: none; font-weight: 600; }
+.thought + .thought { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.who { font-weight: 650; margin-bottom: 4px; }
+.who small { font-size: 13px; font-weight: 450; color: var(--soft); }
+.note { position: relative; padding: 2px 0 6px 18px; overflow-wrap: anywhere; }
+.note::before { content: ""; position: absolute; left: 3px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: #a99f88; }
+.note:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 18px; bottom: -7px; width: 1px; background: var(--line); }
+.note b { font-weight: 500; font-size: 13px; color: var(--soft); margin-right: 5px; }
+.note.intention::before, .note.goal::before { background: #f2c230; box-shadow: 0 0 0 3px #f8e6a8; }
+.note.intention span, .note.goal span { font-weight: 650; }
+.note.action::before { background: var(--ink); }
+.note.error span { color: #a8241b; }
+.note.plan span, .note.action span, code { font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+code { display: inline-block; margin: 2px 4px 2px 0; padding: 0 6px; border-radius: 5px; background: #dcefd6; }
+code.gone { background: #f3ded8; }
+.empty { color: var(--soft); }
+
+#open-stats { color: var(--ink); flex: none; }
+#stats { width: min(1120px, 100vw - 24px); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 60px rgb(9 42 54 / .55); }
+#stats::backdrop { background: rgb(9 42 54 / .5); }
+#stats[open] { display: flex; flex-direction: column; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 22px 14px; border-bottom: 1px solid var(--line); }
+.head h1 { margin: 0; font-size: 24px; line-height: 1.2; }
+.head p { margin: 0 auto 0 6px; color: var(--soft); }
+.sheet { overflow: auto; padding: 18px 22px 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; scrollbar-width: thin; }
+.sheet section { min-width: 0; }
+.wide { grid-column: 1 / -1; }
+.sheet h2 { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.sheet h2 .csv { margin-left: auto; }
+.csv { height: 28px; padding: 0 10px; font-size: 13px; }
+.sheet .about { margin: -4px 0 10px; color: var(--soft); font-size: 13px; }
+.scrollx { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { font-size: 12.5px; font-weight: 500; color: var(--soft); text-align: right; vertical-align: bottom; padding: 4px 8px; line-height: 1.2; }
+td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+th.text, td.text { text-align: left; }
+td.strong { font-weight: 700; font-size: 16px; }
+.heat td { padding: 3px; border: 0; }
+.heat td.text { padding-right: 10px; }
+.heat .cell { display: block; border-radius: 6px; text-align: center; padding: 8px 4px; font-weight: 600; }
+.heat th { text-align: center; } .heat th svg { width: 24px; height: 24px; display: block; margin: 0 auto 2px; }
+.tabs { display: inline-flex; border-radius: 9px; background: var(--well); margin-bottom: 8px; }
+.tabs button { height: 32px; background: none; font-size: 13.5px; }
+.tabs button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; overflow: visible; }
+.plot text { font-size: 12px; font-weight: 500; fill: var(--soft); }
+.plot .end { fill: var(--ink); font-weight: 650; text-anchor: start; }
+.plot .value { fill: var(--ink); font-weight: 650; }
+.plot .hot rect.bar-mark { fill: #31566a; }
+.tip { position: absolute; top: 0; left: 0; pointer-events: none; padding: 7px 11px; border-radius: 9px; background: #fff; box-shadow: 0 3px 14px rgb(9 42 54 / .3); font-size: 13px; white-space: nowrap; z-index: 2; }
+.tip[hidden] { display: none; }
+.tip b { display: inline-block; min-width: 26px; text-align: right; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.tip i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin-bottom: 4px; }
+.legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 4px; }
+summary { cursor: pointer; color: var(--soft); font-size: 13px; margin-top: 8px; }
+details .scrollx { max-height: 240px; overflow: auto; }
+
+#air { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.card { position: absolute; left: -13px; top: -17px; width: 26px; height: 34px; border-radius: 5px; border: 2px solid #fff; box-shadow: 0 2px 5px rgb(9 42 54 / .4); display: grid; place-items: center; will-change: transform; }
+.card svg { width: 20px; height: 20px; }
+.bit { position: absolute; width: 9px; height: 14px; border-radius: 2px; will-change: transform; }
+#end { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 22px 30px; text-align: center; }
+#end[hidden] { display: none; }
+#end strong { display: block; font-size: 34px; line-height: 1.15; font-weight: 750; }
+#end p { margin: 6px 0 16px; color: var(--soft); font-size: 15px; }
+
+@media (max-width: 900px) {
+  .sheet { grid-template-columns: minmax(0, 1fr); padding: 14px; } .head { padding: 14px; } .head p { width: 100%; order: 1; margin: 0; }
+  main { grid-template-columns: minmax(0, 1fr); height: auto; padding: 10px; }
+  .board { container-type: inline-size; } .table { position: static; }
+  .map { flex: none; aspect-ratio: 1.1; } #players { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .speech { top: auto; bottom: 5px; left: 6px; max-width: calc(100% - 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 9px; }
+  #news { font-size: 18px; } .dice svg { width: 36px; height: 36px; }
+  .grow { height: 300px; flex: none; }
+  .controls { grid-template-columns: auto auto; justify-content: space-between; }
+  .time { grid-column: 1 / 3; grid-row: 2; }
+  #boat { display: none; } .camera { top: auto; bottom: 0; right: 0; transform: none; }
+  .buttons { gap: 4px; } button, select { padding: 0 9px; } #play { min-width: 62px; }
+}
+@media (prefers-reduced-motion: reduce) { .waves, .cloud, #boat, #boat svg { animation: none !important; } .cloud { display: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <!-- Pictures from Noto Emoji (https://github.com/googlefonts/noto-emoji), Copyright Google,
+       Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Modified:
+       house and castle take the color of their owner, the pawn is darker, and they have an edge. -->
+  <symbol id="WOOD" viewBox="0 0 128 128"><path fill="#855b51" d="M56.39 103.2s-.28 5-1.06 8.02c-.77 3.03-3.38 5.07-2.53 8.59c.56 2.32 3.59 4.01 9.64 4.01s10.16-1.62 10.28-4.72c.14-3.59-2.04-4.86-2.39-8.8s-.21-7.6-.21-7.6z"/><path fill="#027f1c" d="M21.15 87.5s-4.6.94-6.29 1.5s-3.19.94-3.57 2.53s-.75 5.63 5.35 8.35s15.86 1.78 15.86 1.78s-1.03 4.04 2.35 5.91c3.38 1.88 9.95 1.41 14.45-.09s5.91-2.44 5.91-2.44s2.25 3.94 9.95 3.85s9.85-2.91 9.85-2.91s7.98 4.6 14.73 3.19s4.69-7.79 4.69-7.79s8.45 1.69 15.49-1.22s7.6-6.57 7.41-7.7s-1.64-3.24-3.99-3.05s-7.74-1.74-9.9-3.05s-6.95-3.66-7.79-4.04s-2.49-1.6-2.21-2.63s.7-1.31 2.58-1.13c1.88.19 7.13.19 9.57-1.69s3.94-4.5 3.66-6.01c-.28-1.5-3-2.72-3-2.72s-14.08-6.48-15.2-6.95c-1.13-.47-3.84-1.88-3.75-3.1c.09-1.31 8.82-.38 9.67-5.73s-1.6-5.35-3.57-6.48s-7.7-2.82-7.7-2.82s-4.69-3-5.54-3.57c-.84-.56-2.25-1.5-2.16-2.25s4.86.73 9.01-.56c3-.94 3.38-2.96 2.77-4.74c-.3-.87-5.68-3.33-5.68-3.33L55.31 24.9s-19.05 6.38-19.71 6.66s-1.03 1.5 0 2.82c1.03 1.31 2.72 3.28 6.38 3.19s6.01-1.69 6.66-.66c.66 1.03-.96 2.64-2.06 3.28l-6.1 3.57s-10.61 4.5-11.17 7.23s.56 4.07 2.25 5.26c1.41.99 4.08 1.36 5.82 1.31c1.22-.03 1.99-.37 2.3.75c.42 1.55-2.21 2.91-4.65 3.75s-7.23 3-7.23 3s-7.88 1.88-8.35 2.72s-1.31 4.97 1.97 7.88s9.29 3.66 9.29 3.66s-.75 2.35-2.25 3.66a25.4 25.4 0 0 1-7.31 4.52"/><path fill="#02ab47" d="M62.44 4.35c2.35 0 2.53 4.04 7.13 9.67c4.98 6.1 10.63 11.39 12.93 13.23c2.51 2.02 6.03 3.45 6.19 3.87s-3.64 1.85-8.99 2.14c-5.35.28-10.42-1.69-10.42-1.69s3.85 8.54 1.78 10.51c-1.67 1.59-7.51 1.41-11.73-4.79s-4.32-8.17-4.32-8.17s-6.66 4.04-12.58 4.13s-6.85-1.2-6.85-1.69s6.66-3.47 9.29-5.44S53.32 17.7 57 12.42c2.82-4.03 3.57-8.07 5.44-8.07"/><path fill="#02ab47" d="M57 39.08s-2.44 2.53-6.29 2.82s-5.91-.66-5.91-.66s-4.74 1.92-9.01 4.41c-3.34 1.95-6.41 4.46-6.34 4.88s.99 1.97 7.18 1.97s6.76-1.58 9.85-1.5c3.94.09 6.19 7.02 12.95 7.13c5.63.09 4.79-4.04 7.88-4.41c3.1-.38 4.51 2.09 8.87 2.21c12.01.33 21.49-5.07 20.13-8.31c-.45-1.08-3.55-2.59-8.07-4.18c-4.27-1.5-5.87-2.39-5.87-2.39s-.7 1.5-2.86 2.16c-2.02.61-5.54-.75-5.54-.75s0 2.91-3.28 3.47c-4.41.75-8.35-1.22-10.14-2.82S57 39.08 57 39.08m18.58 39.6c-3.07 1.21-6.29 8.92-12.86 7.23s-7.41-12.58-7.41-12.58s-15.17 13.2-19.71 9.01c-3.71-3.43 3.1-8.78 3.1-8.78s-7.04 2.21-13.14-.42s-6.22-4.72-6.1-5.35s4.47-2.15 8.07-3.38c2.96-1.01 6.41-1.97 6.41-1.97s3.54 1.41 2.7 3.19s-4.22 3-2.91 4.32c1.31 1.31 4.88-1.13 6.1-1.97s4.69-2.62 6.95-2.72c4.97-.23 6.95 3.57 11.64 2.72s8.14-4.6 13.12-5.26c4.97-.66 8.07 1.69 12.95 1.13s6.59-2.63 6.59-2.63s4.97 1.88 9.2 3.66c4.22 1.78 7.79 4.32 7.79 4.32s-3 3-8.35 3.66s-8.17-2.06-9.2-2.63s-4.22-3.28-5.07-2.25c-.84 1.03 3.47 3.47 5.35 4.88s5.59 4.43.09 7.41c-2.77 1.5-6.29 1.08-8.17.66c-5.17-1.15-5.06-3.06-7.14-2.25"/><path fill="#02ab47" d="M75.87 83.94s-5.54 6.76-9.57 8.82s-7.79 2.11-7.79 2.11s-2.11 2.16-1.69 5.26c.3 2.22 2.91 4.36 8.63 3.99s7.13-1.69 7.32-3.38s-.99-3.28-1.36-4.04c-.38-.75-1.92-2.53-.89-3.19s2.06.38 3.38 2.35c1.31 1.97 7.41 12.48 15.39 9.1c7.89-3.34-1.78-10.89.19-12.11s6.95 3.1 14.64 2.63c8.36-.51 10.23-4.71 10.23-5.96c0-.47-3.43-.47-6.29-1.13c-2.17-.5-5.3-2.44-5.3-2.44s-6.9 2.86-13.37 2.02s-13.52-4.03-13.52-4.03M50.81 81.4s.38 6.38 1.6 8.63s3.94 4.5 3.94 4.5s-.61 2.96-3.66 5.26c-3.99 3.01-11.17 5.16-15.39 4.04c-4.22-1.13-3.28-4.04-2.91-5.16c.38-1.13 4.5-5.73 5.54-7.23c1.03-1.5 2.35-3.47 1.13-3.75s-3.19 2.72-4.6 4.41s-5.26 5.35-12.48 4.32s-12.78-5.12-12.12-5.96s5.73-2.58 8.54-3.43c2.82-.84 8.07-4.04 8.07-4.04s-.47 2.72 1.97 3.66c3.06 1.18 7.32.84 12.76-1.31c4.12-1.63 7.61-3.94 7.61-3.94"/><path fill="#028b2b" d="M24.08 88.84c-1.73 1.49-4.22 2.11-3.17 3.66c1.06 1.55 3.1-.21 4.79-1.55s3.59-2.67 2.6-3.87c-.98-1.2-2.67.42-4.22 1.76m19.36 6.2c1.84 1.45 3.1-2.6 3.73-4.15s2.08-3.81.84-4.58c-1.69-1.06-2.39 1.06-3.38 3.52s-2.53 4.15-1.19 5.21m5.7-27.6c-1.01-.76-1.76-.07-3.17 1.97s-2.25 3.52-1.13 4.29c1.13.77 3.03-1.97 3.73-3.03s1.42-2.59.57-3.23m14.03 1.79c-1.81.42-.86 2.22-.49 3.94c.42 1.97 1.06 5.07 1.34 5.91c.35 1.06.77 2.6 2.11 2.25s.86-2.29.7-3.17c-.35-2.04-1.13-5.21-1.34-6.19s-.49-3.17-2.32-2.74M77.79 88.7c-1.12 1.06.28 2.53 1.9 4.36s2.67 3.8 4.01 2.96s-.14-2.67-1.48-4.15c-1.33-1.48-3.09-4.44-4.43-3.17m-1.95-21.35c-1.2 1.06.35 2.53 1.27 3.94s2.82 3.52 3.38 4.08s1.43 1.71 2.39 1.13c1.22-.74.07-2.25-.42-2.82s-2.11-2.82-3.03-3.8s-2.09-3.86-3.59-2.53m.26-21.73c-.98 1.38 1.06 2.82 3.03 3.94c1.97 1.13 4.04 2.36 4.79 1.13c.84-1.41-1.2-2.53-2.89-3.52s-3.87-3.03-4.93-1.55m-16.47 2.11c-2.11-.14-1.83 1.69-1.76 3.66s.42 3.1 1.76 3.1s1.34-2.04 1.34-3.1c0-1.05 0-3.57-1.34-3.66m-11.03.21c.94 1.52 3.1-.63 4.01-1.41c.92-.77 2.25-1.9 1.34-3.03c-.92-1.13-2.82.49-3.73 1.34s-2.53 1.63-1.62 3.1M62.06 26.9c.57 3.96 1.36 5.63 2.87 5.13c1.35-.44.42-2.89.1-5.16c-.31-2.28-.36-4.26-2.03-4.01c-1.87.28-1.28 1.66-.94 4.04m7.99-1.4c1.26 1.93 2.55 3.01 3.87 2.17c1.01-.64-.39-2.49-1.24-3.61c-.58-.76-2.24-3.93-3.79-2.57c-1.05.92-.15 2 1.16 4.01M56.6 20.99c.73.68 0 2.04-1.06 3.17s-2.53 3.17-3.66 2.11s.84-2.82 1.55-3.66c.71-.85 2.05-2.68 3.17-1.62"/></symbol>
+  <symbol id="BRICK" viewBox="0 0 128 128"><path fill="#e0e0e0" d="M119.56 124H8.45c-2.45 0-4.44-1.99-4.44-4.44V8.44C4.01 5.99 6 4 8.45 4h111.11c2.45 0 4.44 1.99 4.44 4.44v111.12c0 2.45-1.99 4.44-4.44 4.44"/><path fill="#751c00" d="M39.65 17.91H5.91a1.9 1.9 0 0 1-1.9-1.9V7.28c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9V16c0 1.05-.85 1.91-1.9 1.91m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9V7.28c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9V16a1.923 1.923 0 0 1-1.91 1.91m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9V7.28c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9V16c0 1.05-.85 1.91-1.9 1.91M39.65 53.27H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9M39.65 88.64H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.92 1.92 0 0 1-1.91 1.9m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9M39.65 124H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9M19.52 23.06H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91m40.9 12.53H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.53a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V23.06zM19.52 58.43H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91m40.9 12.52H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.52a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V58.43zM19.52 93.79H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9V95.7c0-1.06-.85-1.91-1.9-1.91m40.9 12.53H26.69a1.9 1.9 0 0 1-1.9-1.9V95.7c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9V95.7c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.53a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V93.79z"/><path fill="#e04e2c" d="M39.65 16.53H5.91a1.9 1.9 0 0 1-1.9-1.9V5.9c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.05-.85 1.91-1.9 1.91"/><path fill="#bf360c" d="M80.87 16.53H47.14a1.9 1.9 0 0 1-1.9-1.9V5.9c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.923 1.923 0 0 1-1.91 1.91"/><path fill="#e04e2c" d="M122.1 16.53H88.36a1.9 1.9 0 0 1-1.9-1.9V5.9c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.05-.85 1.91-1.9 1.91M39.65 51.89H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#bf360c" d="M122.1 51.89H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9"/><path fill="#e04e2c" d="M39.65 87.26H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9"/><path fill="#bf360c" d="M80.87 87.26H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.92 1.92 0 0 1-1.91 1.9"/><path fill="#e04e2c" d="M122.1 87.26H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9m-82.45 35.36H5.91a1.9 1.9 0 0 1-1.9-1.9V112c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9V112c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#bf360c" d="M122.1 122.62H88.36a1.9 1.9 0 0 1-1.9-1.9V112c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9M19.52 21.68H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91"/><path fill="#e04e2c" d="M60.42 34.21H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#ff7043" d="M101.32 34.21H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#e04e2c" d="M108.49 21.68a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V21.68zM19.52 57.05H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91"/><path fill="#ff7043" d="M60.42 69.57H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#e04e2c" d="M101.32 69.57H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.52a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V57.05z"/><path fill="#bf360c" d="M19.52 92.41H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91"/><path fill="#e04e2c" d="M60.42 104.94H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#ff7043" d="M108.49 92.41a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V92.41z"/></symbol>
+  <symbol id="SHEEP" viewBox="0 0 128 128"><path fill="#b1b1b1" d="m39.64 89.66l-12.58.56s1.88 20.65 2.16 22.71s1.03 6.1 6.66 6.01s5.44-5.73 5.35-7.04s-.56-9.95-.56-9.95l8.82 2.16s.09 12.58.19 14.36s1.31 5.54 6.57 5.35s5.73-4.32 5.73-5.35s.66-14.45.66-14.45l10.89-.94s-.15 3.94 0 6.66c.09 1.69 2.72 4.5 7.41 4.22s6.38-2.53 6.29-3.85c-.09-1.31.38-11.92.38-11.92l5.07.56s-.38 11.64-.28 12.58c.09.94 2.16 4.32 7.32 4.22c5.16-.09 6.46-2.45 6.57-3.57c.19-1.97.94-13.23 1.22-16.05s.38-13.7.38-13.7zm67.01-47.21s1.27-.28 3.1.42s5.63 6.9 7.46 7.88c1.83.99 4.65 1.69 5.35 2.25c1.74 1.39 1.41 8.87-2.25 11.26s-8.17 3.1-8.17 3.1l-9.43-17.03z"/><path fill="#868686" d="M47.52 4.58C31.12 1.27 25 15.85 25 15.85s-11.83-4.5-15.77 9.01c-3.2 10.98 9.01 17.18 9.01 17.18S4.58 43.25 5.01 57.75c.27 9.15 6.48 11.45 6.48 11.45s-5.72 7.44-.84 17.6c5.07 10.56 16.61 10 16.61 10s1.42 9.49 14.5 13.23c11.83 3.38 17.74-1.55 17.74-1.55s4.93 4.36 13.51 1.97c7.08-1.97 8.17-8.02 8.17-8.02s8.16 3.93 17.03-.28c8.31-3.94 9.29-12.39 9.29-12.39s11.54-3.66 11.83-18.72c.26-13.79-8.31-19.01-8.31-19.01s4.36-10.7-5.49-18.72c-8.08-6.58-15.2-3.52-15.2-3.52s-.99-5.49-7.18-6.9s-9.43 1.97-9.43 1.97s-.59-3.68-4.08-6.05c-3.94-2.67-7.6-1.13-7.6-1.13s.12-10.14-14.52-13.1"/><path fill="#fff" d="M48.37 7.68c-15.86-2.96-21.12 11.28-22.24 11.4c-1.27.14-9.24-6.08-13.94 5.91c-4.09 10.43 10.56 16.2 10.13 17.89c-.37 1.47-14.79 1.05-14.41 14.31c.24 8.37 6.86 10.45 7.04 11.73c.14.99-6.3 7.02-1.69 16.24c4.41 8.82 14.99 8.02 16.61 9.1c1.63 1.09-.19 7.41 10.32 11.83c12.83 5.38 17.62-1.26 19.05-1.5c1.84-.31 2.63 5.07 12.2 3.38c7.86-1.39 7.1-8.04 8.54-8.73s6.1 5 16.14.94c7.88-3.19 7.98-10.23 8.82-11.4c1.1-1.52 10.62-4.39 11.12-18.16c.52-14.27-7.83-17.25-8.02-18.4c-.19-1.13 3.38-9.57-4.5-16.14c-7.32-6.1-12.95-1.88-14.08-2.63c-.5-.33-.19-6.1-7.04-7.6c-5.68-1.24-9.39 3-10 2.67c-1.36-.73-1.06-4.09-4.26-6.26c-3.61-2.45-6.87-.5-7.85-1.06c-.84-.5 1.73-10.97-11.94-13.52"/><path fill="#b1b1b1" d="M28.47 33.82s-4.94 3.24-10.14 4.04c-5.54.84-13.89-1.6-14.45.38s2.82 7.13 8.26 8.92c5.04 1.65 7.13.09 7.13.09s1.08 1.92.42 4.74s-2.72 7.17-2.3 11.5c.47 4.79 4.34 11.72 13.42 13.61c11.26 2.35 19.37-3.51 21.68-8.73c2.86-6.48.99-11.03 4.46-14.12c3.47-3.1 7.93-3.43 11.78-3.24s7.6-1.92 8.73-2.96c1.13-1.03 1.69-3.05 1.41-3.43s-2.91-.19-5.63-1.5s-7.32-3.94-7.32-3.94s-3.24 3.33-8.02 2.67c-4.79-.66-6.34-5.77-6.34-5.77s-4.97 7.6-13.7 5.63c-7.44-1.69-9.39-7.89-9.39-7.89"/><path fill="#2b2b2b" d="M53.28 48.73c-.63 2.6-3.22 3.5-5.31 2.49c-1.89-.91-2.81-3.18-1.94-5.36s3.16-3.31 5.1-2.53s2.7 3.12 2.15 5.4m-23.62-4.26c-.62 2.48-2.9 3.91-4.79 2.99c-1.69-.82-2.49-2.96-1.65-5.04s2.83-2.94 4.58-2.24s2.41 2.12 1.86 4.29m2.19 16.9s6.34-3.1 7.04-1.22s-1.88 3.33-2.91 3.99s-3.38 1.22-3.38 1.22s.19 3.66 2.06 3.75c1.88.09 3.24-2.49 4.46-1.17c1.22 1.31-.47 4.04-3.38 4.04s-4.5-2.06-4.5-2.06s-1.91 1.13-3.57.7c-2.58-.66-3-3.57-2.16-4.22s1.45 1.41 2.91 1.31c1.45-.09 1.88-2.67 1.88-2.67s-1.69-.8-3.1-2.49c-.81-.97-2.61-3.36-1.69-4.32c1.51-1.56 6.34 3.14 6.34 3.14"/></symbol>
+  <symbol id="WHEAT" viewBox="0 0 128 128"><path fill="#717f35" d="m51.9 100.22l-9.93-19.58s-1.68-11.01-.56-25.59c.98-12.72 3.45-21.67 10.06-29.64c5.13-6.18 13.29-12.45 21.4-15.39s8.95-3.08 8.95-2.1s-12.72 6.73-21.53 19.03S51.9 51 51.34 58.69s.56 41.53.56 41.53"/><path fill="#94a61d" d="M19.46 48.21c5.34 9.57 10.41 27.44 16.26 40.92c5.45 12.58 11.15 22.28 16.18 27.03s9.62 4.33 11.61 2.66c2.99-2.52 1.42-9.51 1.4-13.56c-.04-7.24 1.34-12.24 3.5-15.94c1.9-3.25 5.46-6.55 9.23-5.42c4.53 1.36 7.55 5.84 8.95 7.94s3.5 6.29 4.47 6.29s-.62-10.81-5.23-17.15c-4.56-6.27-11.11-7.5-16.99-4.94c-13.13 5.72-13.5 23.08-13.5 23.08s-8.32-7.01-14.05-25.32c-1.4-4.47-5.8-20.35-10.17-26.83C24.4 37 17.22 34.92 13.17 33.52s-8.95-2.8-9.09-1.96c-.14.85 9.37 5.88 15.38 16.65"/><path fill="#ffbd13" d="M59.44 105.59c-.4-2.78-1.66-10.05-1.16-19.18c.34-6.35 2.09-16.9 11.71-20.36c7.74-2.78 13.78-2.81 22.02 1.15c7.64 3.67 3.96-1.23.37-3.09c-2.49-1.29-13.1-6.65-23.61-3.08c-12.22 4.15-15.48 18.75-15.48 18.75s-.89-15.88 2.38-23.71c3.27-7.84 9.15-14.25 7.54-14.78c-.6-.2-8.02 2.83-12.2 12.4c-4.46 10.22-4.66 19.45-4.37 24.71s1.04 10.43 1.04 10.43s2.08 4.83 4.53 7.96c2.27 2.91 7.35 9.65 7.23 8.8"/><path fill="#ffbd13" d="M67.23 26.85c-.49-.1-5.69 1.9-8.31 8.18s-.39 11.46-.39 11.46s7-6.09 8.31-9.88c1.31-3.8 1.05-9.63.39-9.76"/><path fill="#ffbd13" d="M80.33 44.65c.07-.32-5.3-4.84-9.43-4.91c-4.12-.07-9.16 3.47-9.16 3.47s1.72 4.12 8.25 4.84c4.71.53 10.21-2.81 10.34-3.4M69.2 37.06c.46.39 5.76-.2 8.83-3.83c3.23-3.82 3.28-12.47 2.3-12.47c-1.17 0-1.96 1.24-3.99 2.49c-2.03 1.24-5.76 4.91-6.74 7.72c-.99 2.82-.86 5.7-.4 6.09m5.21.62c.11 1.16 4.21 4.99 8.76 5.19s8.57-1.52 8.57-2.2s-2.9-5.77-7.93-6.27c-5.44-.53-9.45 2.75-9.4 3.28m6.7-4.94c.54.93 6.8-.24 9.74-4.26c2.71-3.7 2.2-7.88 1.91-8.42s-4.65-.1-8.13 3.92c-2.88 3.33-4.01 7.9-3.52 8.76m6.51 0c-.03.88 2.59 4.46 5.58 5.83c4.5 2.06 10.23.83 10.48.05c.24-.78-2.45-6.06-6.07-7.64c-4.26-1.86-9.94.34-9.99 1.76m6.42-4.02c0 1.18 7.05.98 9.55-.73s5.09-6.32 5.68-6.95s.69-1.27-.59-1.66c-1.27-.39-7.54-.59-11.16 2.11s-3.48 6.99-3.48 7.23m7.93 1.57c-.65.37.34 1.62.83 2.64c.49 1.03 2.15 5.19 5.78 7c3.47 1.73 8.18 1.62 8.37 1.37c.2-.24-.82-6.06-4.36-8.71c-4.31-3.23-9.4-2.98-10.62-2.3m5.33-2.25c.12.57 4.9 3.08 8.96 3.43s8.08-3.72 8.13-4.16s-3.67-4.41-7.88-4.26c-5.53.19-9.35 4.3-9.21 4.99M89.39 49.68c-.08-.93-7.69-1.08-11.55 2.94c-3.87 4.01-3.97 7.83-3.97 7.83l2.79 1.81s5.34-2.35 8.22-5.14c3.36-3.25 4.6-6.32 4.51-7.44"/><path fill="#ffbd13" d="M82.46 75.52c1.23.05.98-5.14-.2-8.37c-1.25-3.43-4.55-5.87-4.55-5.87l-4.11.88s.09 4.07 2.07 7.6c2.63 4.66 5.66 5.71 6.79 5.76m1.15-12.53s-.41 4.19 1.52 8.08c2.01 4.06 6.41 6.41 7.39 6.02s.49-5.34-.15-7.69s-3.57-6.02-3.57-6.02zm-.54-2.05s3.13-5.09 6.95-6.66c5.45-2.24 12.39.54 12.43 1.57c.05 1.03-4.7 4.5-7.05 5.39c-2.35.88-7.15 1.71-7.15 1.71zm19.58.14c-4.16.18-8.27 2.55-8.37 3.87s3.57 4.26 8.71 4.26s8.32-3.43 8.32-3.92c.01-.49-2.93-4.45-8.66-4.21"/><path fill="#ffbd13" d="M95.51 66.78c-1.09-.2-2.25 5.34-.39 9.74c1.86 4.41 6.85 6.61 7.25 6.76c1.28.48.93-7.34-.59-10.53c-1.39-2.9-4.71-5.67-6.27-5.97m7.14 3.89c-.43.75.54 5.78 2.79 8.71c3.52 4.6 8.86 4.94 9.4 4.7s-.1-7.25-3.52-10.57c-3.29-3.19-8.28-3.53-8.67-2.84"/></symbol>
+  <symbol id="ORE" viewBox="0 0 128 128"><linearGradient id="rock-SVGW1TMXIaI" x1="87.616" x2="41.548" y1="21.04" y2="138.084" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9e958e"/><stop offset=".46" stop-color="#8e8884"/><stop offset="1" stop-color="#757575"/></linearGradient><path fill="url(#rock-SVGW1TMXIaI)" d="M8.93 90.74c-.53-1.25-1.04-2.5-1.54-3.75c-3.77-9.51.96-18.09 5.18-26.49l6.12-12.16c1.23-2.45 3.12-4.51 5.44-5.95l17.6-10.92l17.39-17.98a8.15 8.15 0 0 1 3.97-2.27l11.84-2.86c5.73-1.37 8.19-1.15 10.04 1.48c6.41 9.1 10.7 16.59 16.41 25.66c3.11 4.94 10.29 16.29 10.74 17.04c1.38 2.32.82 4.26.77 6.92c-.12 6.13.96 12.29 3.2 18c.67 1.7 1.44 3.38 1.79 5.17c.32 1.61-.11 11.84-.44 15.3c-.27 2.81-6.91 13.3-9.29 14.57c-2.62 1.4-22.04 8.54-26.33 9.76s-22.89-3.03-32.55-4.51c-5.97-.91-11.95-1.83-17.92-2.74c-5.18-.79-10.33-.19-13.23-5.42c-3.41-6.12-6.47-12.41-9.19-18.85"/><linearGradient id="rock-SVGRpguObAj" x1="8.859" x2="47.171" y1="120.137" y2="77.536" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#37474f"/><stop offset=".612" stop-color="#42565f" stop-opacity=".192"/><stop offset=".757" stop-color="#455a64" stop-opacity="0"/></linearGradient><path fill="url(#rock-SVGRpguObAj)" d="M31.34 115c5.97.91 11.95 1.83 17.92 2.74c3.11.48 7.15 1.24 11.34 2.02c-2.82-3.34-7.03-7.3-9.85-10.64c-.61-.72-1.23-1.47-1.45-2.39c-.23-.98.03-1.99.3-2.96c.86-3.18 1.08-6.63 1.94-9.81c-5.33 1.24-17.61 3.6-18.62 3.31c-1.12-.32-2.03-1.13-2.9-1.92c-6.33-5.78-11.28-11.61-16.12-18.66c-.57-.83-1.15-1.69-1.36-2.68c-.2-.93-.05-1.89.1-2.82c.36-2.32 1.16-8.75 1.8-14.42l-1.88 3.73C8.35 68.9 3.62 77.48 7.4 86.99c.5 1.26 1.01 2.51 1.54 3.75a193 193 0 0 0 9.17 18.83c2.89 5.24 8.05 4.64 13.23 5.43"/><linearGradient id="rock-SVG9R05tdcb" x1="99.553" x2="74.778" y1="66.702" y2="11.745" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9e958e"/><stop offset=".442" stop-color="#aea298"/><stop offset="1" stop-color="#c9b8a9"/></linearGradient><path fill="url(#rock-SVG9R05tdcb)" d="M85.05 9.95c-1.23-1.45-3.63-1.17-6.15 1.13l-9.06 9.06c-.56.56-.86 1.33-.81 2.12l.97 18.5c.03.62.26 1.2.66 1.67c3.22 3.76 14.6 21.83 17.9 21.83c3.29 0 9.04-12.82 11.97-12.75c.5.01 3.11.17 5.66.95c2.38.72 3.31-2.55 2.82-4.87c-2.46-3.9-5.77-9.13-7.63-12.09c-5.69-9.03-9.97-16.5-16.33-25.55"/><linearGradient id="rock-SVGXq827dFt" x1="37.502" x2="47.502" y1="104.545" y2="50.295" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4c5c64"/><stop offset="1" stop-color="#455a64" stop-opacity="0"/></linearGradient><path fill="url(#rock-SVGXq827dFt)" d="M42.89 46.37c3.33-.5 14.44-2.39 16.53-3.21C63.5 41.55 67.1 34.69 69.48 31c0 0 .82 12.03 0 16.73C68.91 51 66.76 68.1 64.6 72.2L51.54 93.96L32.35 74.77c-1.63-1.63-2.67-2.49-3.26-4.8c-1.35-5.28-3.8-13.07-3.81-17.66s12.36-5.16 17.61-5.94"/><linearGradient id="rock-SVGsW9R9c6v" x1="41.732" x2="70.782" y1="20.416" y2="20.416" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4c5c64"/><stop offset="1" stop-color="#455a64" stop-opacity="0"/></linearGradient><path fill="url(#rock-SVGsW9R9c6v)" d="M67.16 20.74c-1.28-1.53-1.64-3.7-1.2-5.64c.37-1.62 3.73-4.75 4.82-5.74l-7.69 1.86a8.23 8.23 0 0 0-3.97 2.27L41.73 31.47s16.84-7.02 25.43-10.73"/><linearGradient id="rock-SVGVyyYeefJ" x1="87.261" x2="121.616" y1="76.607" y2="90.767" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9e958e"/><stop offset=".25" stop-color="#aea298"/><stop offset=".566" stop-color="#c9b8a9"/></linearGradient><path fill="url(#rock-SVGVyyYeefJ)" d="M116.08 77.46a46.4 46.4 0 0 1-3.06-13.39c-5.74 3.93-8.95 9.03-18.19 10.28c-2.45.33-6.24.79-8.63 1.42c-2.96.78-5.7 2.97-10.14 3.38c-3.16.3-11.13.07-9.93 1.85s8.35 5.37 10.13 6.82c2.53 2.03 4.73 4.42 6.84 6.88c1.1 1.29 2.75 4.42 4.67 5.27c.49.22 1.01.28 1.53.12c.91-.27 1.64-.93 2.35-1.56a94.4 94.4 0 0 1 22.97-15.02c.89-.41 1.85-.87 2.29-1.75c.19-.39.27-.92.28-1.49c-.35-.94-.74-1.87-1.11-2.81"/><linearGradient id="rock-SVGIIsJPcfb" x1="104.646" x2="97.606" y1="123.357" y2="95.587" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#37474f"/><stop offset=".808" stop-color="#42565f" stop-opacity=".192"/><stop offset="1" stop-color="#455a64" stop-opacity="0"/></linearGradient><path fill="url(#rock-SVGIIsJPcfb)" d="M117.87 82.63c-.13-.65-.32-1.29-.54-1.92c-.17.59-.54 1.24-1.34 1.85c-2.3 1.76-11.17 4.47-20.93 13.02c-6.37 5.58-6.38 6.33-7.75 12.48c-2.24 10.07-5.8 13.73-6.48 14.35c.37-.04.7-.09.97-.17c4.3-1.21 23.71-8.36 26.33-9.76c2.38-1.27 9.02-11.76 9.29-14.57c.34-3.44.77-13.67.45-15.28"/></symbol>
+  <symbol id="DESERT" viewBox="0 0 128 128"><path fill="#8bc029" d="M75.58 64.51s7.51 2.63 8.63-1.31c1.13-3.94-.56-16.52-.19-20.84s.38-11.83 9.95-11.83s10.7 7.7 10.89 14.08s1.65 20.87-5.93 30.29c-4.34 5.4-12.46 8.37-18.85 9.13c-6.38.75-12.95 9.73-12.95 9.73l-15.21 6.23s-10.6-.15-19.71-7.88C22.4 83.79 23.33 68.4 22.4 59.2s-3.89-22.28 10.38-23.4C47.05 34.66 44.05 55.31 43.3 60s-1.13 17.64 3.38 19.71c4.5 2.06 14.83-2.44 14.83-2.44z"/><path fill="#59951b" d="M92.01 35.51c-1-1-2.35 3.75-2.25 6.66c.09 2.91 1.31 20.84-1.88 23.74c-3.19 2.91-5.16 3.28-10.32 3.28S54.19 87.03 52.12 87.03s-6.48-.09-9.29-3c-2.82-2.91-4.41-7.32-4.5-14.73s-.38-19.05-.47-20.93s-.56-6.38-2.16-6.66s-.38 3.19-.38 5.16s.24 21.48.28 23.74c.09 4.6 1.97 12.58 5.26 15.11c3.28 2.53 7.23 3.85 10.79 3.57c3.57-.28 23.46-17.64 25.81-17.74c2.35-.09 8.74.52 12.48-4.22c3.85-4.88 2.63-18.02 2.53-21.68c-.09-3.67-.09-9.77-.46-10.14"/><path fill="#59951b" d="M31.38 42.55c.07-1.6-3 2.06-3.1 7.6c-.08 4.51.75 21.57 1.5 25.81c.84 4.79 3.21 10.86 7.98 15.02c3.66 3.19 8.92 4.22 13.14 4.22s12.01-2.63 16.52-6.85s7.7-9.67 10.42-9.57c2.72.09 11.36-.19 15.96-5.63s6.57-16.05 6.19-24.87c-.35-8.18-.67-13.07-2.35-12.76c-1.03.19-.19 5.63 0 9.95s0 13.89-1.69 18.86s-5.26 10.7-12.39 11.83s-8.63.09-8.63.09s-5.82 8.25-10.33 11.44s-11.64 4.97-13.7 5.07c-2.06.09-8.26-1.31-11.26-3.75c-3.09-2.51-6.58-6.94-7.41-12.48c-.77-5.12-1.5-19.19-1.69-24.59c-.14-3.85.75-7.33.84-9.39"/><path fill="#8bc029" d="M64.6 7.73c-8.9-.54-17.46 8.26-16.89 22.34s1.88 15.67 1.97 30.78s1.22 35.19 1.41 41.39S51 117.73 57 121.48c6.01 3.75 15.2 1.88 18.21-2.06c3-3.94 2.72-10.51 2.63-18.58s-.19-21.87-.47-26.65s2.25-39.79 2.44-44.67c.18-4.63.37-20.85-15.21-21.79"/><path fill="#59951b" d="M59.91 11.86c-1.46 0-5.73 6.01-6.01 12.11s-.56 19.71-.19 27.5s1.24 29.55 1.5 36.6l.84 22.81c.09 2.44 1.07 10.18 3.19 9.39c.75-.28-.19-11.73-.66-22.71c-.45-10.5-1.5-35.57-1.69-44.3s-.84-23.65-.09-28.53s1.6-7.7 2.35-9.2c.76-1.51 2.17-3.67.76-3.67m11.83 108.02c1.68-.61 2.63-3.66 2.63-8.63s-.19-24.5-.19-33.79s.84-28.25.84-35.66s0-17.83-.84-21.77c-.75-3.48-3-7.7-4.79-7.79c-1.78-.09 1.97 4.41 2.25 9.85c.43 8.29.28 19.24.09 36.32s.38 30.5.28 38.86c-.09 8.35.15 12.2 0 17.46c-.09 3.28-1.31 5.53-.27 5.15M64.51 12.33c-1.41-.07-2.35 8.73-2.16 13.98c.19 5.26.75 29.56.94 33.88s.66 35.66.66 42.52c0 6.85.28 13.14.38 15.11c.09 1.97-.09 3.28 1.41 3.38c1.5.09 1.22-1.97 1.22-3.57s-.09-9.67-.09-15.02s-.47-34.35-.56-42.89s-.09-26.47-.09-33.69s.07-13.61-1.71-13.7"/><path fill="#ffbf1b" d="M64.51 5.66s2.06-2.25 2.72-1.88s-1.22 4.88-2.35 5.16s-3.57-3.85-2.91-4.22s2.54.94 2.54.94m10.14 7.98c.81 1.22 5.44-.09 5.07-1.03c-.52-1.31-2.72-.84-2.72-.84s.28-3-1.03-3c-.95-.01-1.89 4.03-1.32 4.87M52.59 7.82c-.8.23-.19 2.63-.19 2.63s-2.44-.47-2.53.47s3.57 3 4.69 1.78c1.13-1.22-.82-5.22-1.97-4.88"/><path fill="#ffe068" d="M45.74 23.45c-.56.99 1.69 2.86 1.69 2.86s-2.72 1.88-2.16 2.63s5.35-.84 5.4-2.39c.04-1.55-4.41-4.01-4.93-3.1m24.21-.09c-.52-.17-3.66 4.08-2.58 5.3s5.68-.94 5.63-1.6s-2.82-.84-2.82-.84s.2-2.72-.23-2.86M52.08 45.84c.16 1.35-4.79 3.94-5.4 2.96s1.97-3.1 1.97-3.1s-1.86-2.45-1.5-3.1c.48-.84 4.75 1.69 4.93 3.24m25.94-3.43c-.67-.31-4.32 2.58-3.99 4.5s5.63.89 5.63.28s-2.67-1.69-2.67-1.69s1.64-2.81 1.03-3.09M56.25 56.77c-.33.29 1.74 2.91 1.74 2.91s-2.53 2.02-2.25 2.72s5.44 0 5.54-2.35c.08-2.17-4.28-3.94-5.03-3.28m-8.69 12.17c-.19.45 1.97 2.82 1.97 2.82s-2.49 2.86-1.92 3.47c.56.61 5.3-1.22 5.49-3.1s-5.12-4.22-5.54-3.19m25.49-.82c.23 2.49 4.88 2.82 5.26 2.02c.29-.61-2.25-2.25-2.25-2.25s1.95-2.6 1.6-3c-.62-.71-4.78 1.41-4.61 3.23M51.08 84.43c-.44.56 1.83 2.86 1.83 2.86s-3.23 1.56-2.91 2.44c.23.66 5.47.49 5.96-1.55c.75-3.14-4.55-4.17-4.88-3.75m14.77 15.21c.03 1.84 5.3 2.86 5.68 2.21c.38-.66-2.72-2.91-2.72-2.91s2.16-2.77 1.83-3.38s-4.84 1.55-4.79 4.08m9.83-10.16c.19 2.11 5.65 3 5.77 2.02c.09-.75-2.58-2.39-2.58-2.39s1.83-1.92 1.41-2.63c-.42-.7-4.73 1.5-4.6 3m-19.8 19.38c.19 2.02-3.8 4.04-4.13 3.52c-.45-.7 1.55-3.61 1.55-3.61s-2.16-2.77-1.88-3.24c.44-.75 4.27 1.31 4.46 3.33"/><path fill="#ffbf1b" d="M79.97 103.32c.23.72-1.55 3.19-1.55 3.19s3.05 2.21 2.58 2.91s-4.88.05-5.35-2.21c-.47-2.24 4.03-4.78 4.32-3.89M95.35 30s-1.84-2.3-2.67-1.77c-.48.31.72 4.26 2.75 4.3s3.22-4.38 2.39-4.57c-.67-.15-2.47 2.04-2.47 2.04m10.02 5.36s.32-2.36-.04-2.76s-3.23 3.24-2.28 4.87c.96 1.64 5.43-.92 5.11-1.44c-.32-.51-2.79-.67-2.79-.67M84.3 35.2s-2.74.85-2.74 1.58c0 .72 4.31 1.66 5.4-.17s-2.7-4.56-3.13-4.17c-.44.37.47 2.76.47 2.76m17.66 32.27c-.38 1.61 3.05 4.88 3.8 4.36c.41-.28-1.08-3.66-1.08-3.66s2.72-1.08 2.67-1.55s-4.97-.94-5.39.85"/><path fill="#ffe068" d="M104.21 53.67c-.03 1.4 5.16 2.25 5.44 1.69s-2.16-2.63-2.16-2.63s1.88-2.39 1.31-2.82s-4.54 1.6-4.59 3.76M24.14 55.2c.1 1.31-3.75 3.43-4.22 2.82s1.31-2.77 1.31-2.77s-2.3-1.5-1.74-2.25c.56-.76 4.5.42 4.65 2.2m1.14 6.87c-.29.45 1.64 2.44 1.64 2.44s-1.88 2.53-1.36 3.05s3.9-1 3.8-3.28c-.09-2.16-3.66-2.87-4.08-2.21"/><path fill="#ffbf1b" d="M33.44 34.14s-1.88-2.18-2.44-2.1c-.8.12-.09 4.55 2.25 4.55c2.35 0 3.19-4.32 2.67-4.55c-.5-.23-2.48 2.1-2.48 2.1m7.37 6.25c1.27 1.55 5.44-1.13 5.26-1.64c-.19-.52-3-.42-3-.42s.38-2.49-.47-2.77c-.85-.29-2.85 3.53-1.79 4.83M25 41c-.75 1.5-4.55.7-4.74-.05s2.3-1.41 2.3-1.41s-.75-2.35-.33-2.63c.42-.27 3.92 1.78 2.77 4.09m1.65 35.97c.64 1.55-2.35 4.55-2.91 3.99c-.33-.33.33-3.1.33-3.1s-2.52-1.03-2.39-1.45c.14-.47 4.22-1.27 4.97.56"/></symbol>
+  <symbol id="SETTLEMENT" viewBox="0 0 128 128"><path class="edge" d="M19.16 48.94V28.58l-1.64.1V16.14l15.82-.1v12.35H31.7v11.96zM64.11 23.33L18.67 68.99l.35 42.21l89.75-.85l.13-45zM4 63.19c-.78.95-.01 1.45.62 1.45s7.89-.21 7.89-.21l50.04-48.69s1.15-1.18 1.97-1.14c.89.04 2.04 1.17 2.04 1.17l50.28 49.29s5.73.02 6.64-.21c.99-.24.49-1.18-.73-2.49c-.9-.97-51.73-51.25-52.57-52.12c-2.5-2.58-3.72-4.08-6.08-3.98c-2.37.1-3.77 1.85-6.14 4.03c-.7.66-53.63 52.5-53.96 52.9"/><path class="own-dark" d="M19.16 48.94V28.58l-1.64.1V16.14l15.82-.1v12.35H31.7v11.96z"/><path class="own-wall" d="M64.11 23.33L18.67 68.99l.35 42.21l89.75-.85l.13-45z"/><path fill="#5f4e47" d="m16.97 103.79l3.14-1.73V67.98l-2.92 1.95c-.01 0 .32 33.86-.22 33.86m90.23-33.97v32.03l3.14 1.73V71.01z"/><path class="own-shade" d="M64.42 28.21L17.18 72.42V61.27l47.29-44.79l45.87 47.5v9.41z"/><path class="own-dark" d="m12.55 59.36l-2.77 5.11l7.43-.11s46.35-45.08 47.35-45.12c1.21-.05 45.76 45.91 45.76 45.91l6.59-.1l-49.44-53.26l-7.26-.48z"/><path class="own" d="M4 63.19c-.78.95-.01 1.45.62 1.45s7.89-.21 7.89-.21l50.04-48.69s1.15-1.18 1.97-1.14c.89.04 2.04 1.17 2.04 1.17l50.28 49.29s5.73.02 6.64-.21c.99-.24.49-1.18-.73-2.49c-.9-.97-51.73-51.25-52.57-52.12c-2.5-2.58-3.72-4.08-6.08-3.98c-2.37.1-3.77 1.85-6.14 4.03c-.7.66-53.63 52.5-53.96 52.9"/><path fill="#a6cfd5" d="M93.5 80.83h10.25V72.3a2.87 2.87 0 0 0-2.87-2.87H93.5zm-3.08 0v-11.4h-8a2.87 2.87 0 0 0-2.87 2.87v8.54h10.87zm0 3.24H79.55v8a2.87 2.87 0 0 0 2.87 2.87h8zm3.08 0v10.87h7.38a2.87 2.87 0 0 0 2.87-2.87v-8zm-56.75-3.24H47V72.3a2.87 2.87 0 0 0-2.87-2.87h-7.38zm-3.09 0v-11.4h-8a2.87 2.87 0 0 0-2.87 2.87v8.54h10.87zm0 3.24H22.8v8a2.87 2.87 0 0 0 2.87 2.87h8V84.07zm3.09 0v10.87h7.38A2.87 2.87 0 0 0 47 92.07v-8z"/><path fill="#d27857" d="M50.34 106.73s-.15-24.74 0-30.99c.15-6.24 6.01-11.64 12.8-11.41c8.4.29 12.72 5.01 13.03 11.1s.31 31.68.31 31.68z"/><path fill="#ab5932" d="M53.47 108.07s-.12-26.36 0-31.24c.15-6.05 4.71-9.23 10.01-8.93c6.17.35 9.22 3.63 9.46 8.4c.24 4.76.24 31.79.24 31.79z"/><path fill="#d27857" d="M69.99 86.58c-.02-4.34-.06-8.17-.12-9.34c-.16-3.15-2.4-5.6-6.75-5.75c-3.51-.12-6.4 2.62-6.48 5.85c-.03 1.19-.02 4.93 0 9.19zm-13.32 4.87c.04 5.81.09 11.16.09 11.16l13.27.04s0-5.33-.02-11.14z"/><path fill="#ffba02" d="M70.03 88.81c-.05 1.41.52 2.55 2.19 2.55s2.28-.78 2.4-2.29c.1-1.35-.83-2.55-2.4-2.45c-1.56.11-2.15 1.2-2.19 2.19"/><path fill="#728037" d="M79.61 116.31s10.88.11 18.74-.12s13.55.12 14.72-1.06c1.17-1.17 1.15-11.14-4.3-13.84c-5.01-2.48-8.25.04-9.97.21c-2.27.23-5.08-1.18-7.14-1.22c-8.51-.18-11.49 6.51-11.49 6.51zm-65.08-.82c.91.85 7.86.88 16.25.82s15.14.02 15.14.02l1.4-8.47l-1.7-1.41s.19-4.24-5.16-5.69c-3.7-1-6.92.65-10.03.7c-3.11.06-5.98-1.35-9.44-.53c-3.22.76-5.73 2.86-6.75 7.1c-.71 2.94-.53 6.69.29 7.46"/><path fill="#b0b0b0" d="m44.92 125.17l.07-8.85h.65l-.01-9.86h34.73l-.12 9.86H81v8.62c-.01-.01-36.08.28-36.08.23"/><path fill="#9b9b9b" d="M80.99 121.3v3.63l-36.08.24l.03-3.9zm-35.37-8.82l34.65.01v3.82H45.62z"/></symbol>
+  <symbol id="CITY" viewBox="0 0 128 128"><path class="edge" d="M44.48 30.83h38.64v50.3H44.48zM64.51 6.24c-3.02.04-4.28 4.2-11.2 13.39c-5.37 7.14-8.46 9.76-8.79 10.93c-.17.62-.08.96-.08.96h38.7s.1-.79-.27-1.37c-.25-.38-4.76-6.17-7.57-10.05C67.84 9.82 67.32 6.21 64.51 6.24M37.24 82.5l-25.83 2.15s-.22 36.48-.32 37.55s.32 2.15 1.61 2.15s102.33-.43 103.41-.43s1.83-1.51 1.83-2.8V86.9l-16.89-4.3zM29.96 84.77h68.35l-2.86-10.54s-13.76-.1-14.47-.1c-.59 0-.97.49-.96 1.22c.01.53-.01 4.05-.01 4.05l-9.17-.02v-3.83c0-.92-.56-1.39-1.58-1.36c-.79.02-8.88-.03-9.5 0c-.91.04-1.01.58-1.01 1.43s-.03 3.6-.03 3.6l-9.9-.01s-.03-3.26-.03-3.72c0-.45-.23-1.02-1.35-1.07c-1.13-.06-14.27 0-14.27 0zM109.01 55.38l-16.14 5.81s.15 3.05.73 8.16c.38 3.37 1.23 7.41 1.23 7.41l15.35 3.96l11.84-6.43s.8-3.65 1.18-8.04c.26-2.97.46-5.36.28-5.51c-1.87-1.52-14.47-5.36-14.47-5.36M4.99 62.32s.36 3.99.67 6.73s.9 5.92.9 5.92l14.94 3.45l12.37-3.62s.49-3.48.67-6.89c.17-3.24.1-5.54.01-5.61c-.27-.22-14.24-6.44-14.24-6.44zM107.05 38.26s-.09-13.4-.09-13.94c0-.53.66-1.22 1.54-1c2.22.56 4.73 2.07 8.24 2.64s7.81-.13 8.48-.13s1.4.93.13 1.6s-3.36 2.91-7.84 4.18c-3.92 1.11-5.51 1.29-7.09 2.07c-.66.33-.33 4.31-.33 4.31zM92.87 61.19s4.97-1.38 15.65-1.24s14.95.8 14.95.8s-.33-1.13-1.33-2.07s-6.54-6.74-9.48-14.49c-1.61-4.23-1.51-7.82-4.41-7.75c-2.54.07-2.67 2.47-4.47 7.61s-2.88 6.51-4.81 9.25c-1.94 2.74-3.82 4.26-4.84 5.44c-1.3 1.53-1.26 2.45-1.26 2.45M18.12 39.66s-.05-13.84-.04-14.35c.03-2.12 2.89-.52 3.09-.47c2.15.55 4.87 1.4 7.32 1.82s8 .89 8.51.93s.93.76.08 1.18s-7.45 3.22-9.99 4.23s-6.14 1.65-6.14 1.65l-.04 5.5zM19.55 37.85c-2.84.03-4.52 8.35-7.18 13.26s-5.46 8.16-6.26 8.9C4.71 61.31 5 62.32 5 62.32s6.37-.79 14.95-.85s14.66.94 14.66.94s-.16-1.35-1.23-2.54c-.73-.81-3.87-4.16-6.39-9.03c-2.78-5.38-4.52-13.02-7.44-12.99"/><path class="own-wall" d="M44.48 30.83h38.64v50.3H44.48z"/><path class="own" d="M64.51 6.24c-3.02.04-4.28 4.2-11.2 13.39c-5.37 7.14-8.46 9.76-8.79 10.93c-.17.62-.08.96-.08.96h38.7s.1-.79-.27-1.37c-.25-.38-4.76-6.17-7.57-10.05C67.84 9.82 67.32 6.21 64.51 6.24"/><path fill="#2f2f2f" d="M57.89 40.95v11.03c0 1.01-.39 1.79 1.12 1.68c.9-.07 10.86 0 10.86 0s0-11.31-.06-12.6s-1.51-5.21-5.99-5.15s-5.88 3.3-5.93 5.04"/><path class="own-pale" d="m44.47 53.19l38.65.04v4.21l-5.25 2.21l-5.04 4.03l-6.38-4.2s-4.53 0-4.76.17c-.22.17-5.04 4.37-5.04 4.37l-5.37-4.42l-6.8-1.58c0-.01-.04-4.79-.01-4.83"/><path fill="#6f6b67" d="M44.47 60.74s4.26-.55 6.59.42c2.69 1.12 5.37 5.15 5.77 5.15c.85-.01 2.6-5.2 7.78-5.6c5.15-.4 7.22 6.1 8.34 6.16c.85.04 2.82-4.66 5.15-5.93c2.42-1.32 5.02-1.35 5.02-1.35v-2.17s-3.19-.31-5.8.89c-2.94 1.36-3.98 4.09-4.47 4.12c-.35.02-2.92-4.41-8.46-4.23c-5.21.17-7.14 3.95-7.57 3.96c-.19.01-2.27-2.48-4.86-3.51c-3.08-1.23-7.48-.66-7.48-.66z"/><path class="own-wall" d="m37.24 82.5l-25.83 2.15s-.22 36.48-.32 37.55s.32 2.15 1.61 2.15s102.33-.43 103.41-.43s1.83-1.51 1.83-2.8V86.9l-16.89-4.3z"/><path class="own-pale" d="M29.96 84.77h68.35l-2.86-10.54s-13.76-.1-14.47-.1c-.59 0-.97.49-.96 1.22c.01.53-.01 4.05-.01 4.05l-9.17-.02v-3.83c0-.92-.56-1.39-1.58-1.36c-.79.02-8.88-.03-9.5 0c-.91.04-1.01.58-1.01 1.43s-.03 3.6-.03 3.6l-9.9-.01s-.03-3.26-.03-3.72c0-.45-.23-1.02-1.35-1.07c-1.13-.06-14.27 0-14.27 0z"/><path class="own-wall" d="m109.01 55.38l-16.14 5.81s.15 3.05.73 8.16c.38 3.37 1.23 7.41 1.23 7.41l15.35 3.96l11.84-6.43s.8-3.65 1.18-8.04c.26-2.97.46-5.36.28-5.51c-1.87-1.52-14.47-5.36-14.47-5.36M4.99 62.32s.36 3.99.67 6.73s.9 5.92.9 5.92l14.94 3.45l12.37-3.62s.49-3.48.67-6.89c.17-3.24.1-5.54.01-5.61c-.27-.22-14.24-6.44-14.24-6.44z"/><path class="own-shade" d="m6.55 74.95l27.33-.16s-.62 4.24-.98 6.06c-.36 1.81-1.19 3.93-1.19 3.93l-.01 39.5l-2.87.01V88.27H11.38s-2.58-2.22-3.6-6.67c-.88-3.8-1.23-6.65-1.23-6.65m87.75-.82l27.71.17s-.62 3.24-1.78 7.04c-.76 2.5-2.26 6.9-2.26 6.9H99.66l-.33 35.75l-2.43.01l.18-37.82s-.91-3.89-1.64-6.64c-.59-2.27-1.14-5.41-1.14-5.41"/><path fill="#2e2e2f" d="M98.91 58.8v4.54c0 2.6.02 4.38.07 5.81c.03 1.13.67 1.78 1.67 1.74c1.13-.05 1.27-1 1.27-1.67s-.13-10.48-.13-10.48zm8.35-.05s.02 9.75 0 10.48c-.02 1 .54 1.8 1.45 1.8s1.45-.87 1.39-1.67s.12-10.95.12-10.95zm8.77.51s-.07 9.62-.07 10.15s.13 1.69 1.4 1.6c1.13-.08 1.27-1.27 1.27-2.07s.06-9.61.06-9.61z"/><path class="own" d="M107.05 38.26s-.09-13.4-.09-13.94c0-.53.66-1.22 1.54-1c2.22.56 4.73 2.07 8.24 2.64s7.81-.13 8.48-.13s1.4.93.13 1.6s-3.36 2.91-7.84 4.18c-3.92 1.11-5.51 1.29-7.09 2.07c-.66.33-.33 4.31-.33 4.31z"/><path class="own" d="M92.87 61.19s4.97-1.38 15.65-1.24s14.95.8 14.95.8s-.33-1.13-1.33-2.07s-6.54-6.74-9.48-14.49c-1.61-4.23-1.51-7.82-4.41-7.75c-2.54.07-2.67 2.47-4.47 7.61s-2.88 6.51-4.81 9.25c-1.94 2.74-3.82 4.26-4.84 5.44c-1.3 1.53-1.26 2.45-1.26 2.45"/><path fill="#2e2e2f" d="M9.51 60.56s.21 8.84.25 9.56c.04.63.34 1.61 1.48 1.57s1.23-1.27 1.23-1.61s-.25-9.99-.25-9.99zm9.36.06s.06 8.8.09 9.35c.04.8.35 1.73 1.47 1.73s1.43-1.06 1.39-1.73c-.03-.51-.04-9.39-.04-9.39zm8.99.07s.05 8.7.05 9.29c0 .8.34 1.7 1.33 1.7c1.03 0 1.35-.63 1.39-1.61s.04-9.22.04-9.22z"/><path class="own" d="M18.12 39.66s-.05-13.84-.04-14.35c.03-2.12 2.89-.52 3.09-.47c2.15.55 4.87 1.4 7.32 1.82s8 .89 8.51.93s.93.76.08 1.18s-7.45 3.22-9.99 4.23s-6.14 1.65-6.14 1.65l-.04 5.5z"/><path class="own" d="M19.55 37.85c-2.84.03-4.52 8.35-7.18 13.26s-5.46 8.16-6.26 8.9C4.71 61.31 5 62.32 5 62.32s6.37-.79 14.95-.85s14.66.94 14.66.94s-.16-1.35-1.23-2.54c-.73-.81-3.87-4.16-6.39-9.03c-2.78-5.38-4.52-13.02-7.44-12.99"/><path fill="#6f6a67" d="M48.17 124.21s-.38-15.61 1.79-20.96c2.31-5.69 5.57-8.76 7.75-11.13c2.19-2.38 5.88-5.63 7.07-5.75c1.21-.13 5.07 3.56 8.07 6.69c2.85 2.97 6.44 6.13 7.94 11.44c1.12 3.96.77 19.57.77 19.57z"/><path class="own-shade" d="M64.79 90.12c-.57 0-10.26 7.98-12.05 15.18c-1.43 5.78-1.15 18.9-1.15 18.9l26.97-.12s.75-15.14-1.16-19.78c-2.99-7.27-12.04-14.18-12.61-14.18"/><path fill="#6e4d42" d="M55.69 124.19s-.16-15.03-.09-17.02c.07-2 2.85-7.98 9.41-7.84s9.41 5.63 9.48 7.84s0 16.93 0 16.93z"/><path fill="#8f6d61" d="m58.23 124.18l2.21-.01v-23.8s-.9.52-1.35.9c-.43.36-.87.8-.87.8zm6.03-.03l-.01-24.81s.68-.03.99-.02c.42.02.97.1.97.1l.16 24.72zm6.23-23.13s.63.43 1.1.86c.41.38.83.88.83.88l.01 21.35l-2.08.01z"/><path fill="#d8d0c5" d="M84.53 107.25v-3.62s6.48-.04 6.56.06s.06 3.58.06 3.58zm17.88 3.89c-.17.24-.23 3.65-.02 3.71s6.18 0 6.18 0v-3.86c0-.01-5.95-.14-6.16.15M49.49 94.62v3.62s-6.49.16-6.65-.04s-.14-3.45-.02-3.53s6.67-.05 6.67-.05m-10.68 6.66s6.41-.04 6.53.04s.1 3.61.1 3.61s-6.45.1-6.57-.02s-.06-3.63-.06-3.63m-19.38-8.97s-.15 3.38.06 3.52c.2.15 6.67.17 6.81.06s.12-3.49 0-3.58c-.11-.08-6.87 0-6.87 0"/></symbol>
+  <symbol id="KNIGHT" viewBox="0 0 128 128"><path fill="#82aec0" d="M16.84 28.01C7.08 18.25 3.55 3.55 3.55 3.55l92.61 92.61l-5.59 5.59c0-.01-63.97-63.98-73.73-73.74"/><path fill="#c9e3e6" d="M28.01 16.84C18.25 7.08 3.55 3.55 3.55 3.55l92.61 92.61l5.59-5.59z"/><path fill="#874d36" d="m98.09 98.08l4.38-4.38l14.93 17.18l-1.59 4.93l-4.93 1.59l-17.18-14.93z"/><path fill="#693928" d="m98.09 98.08l4.39-4.39l14.93 17.18s1.43 1.9-1.59 4.92s-4.92 1.59-4.92 1.59l-17.2-14.91z"/><path fill="#a65f3e" d="M111.41 113.63c-.24.15-1.15.59-2.27-.37c-.63-.54-.7-1.14.01-1.57c1.56-.95 3.56-3.44 4.42-5.17l2.09 2.41c-1.09 1.84-2.46 3.61-4.25 4.7m-4.35-5.23c-.24.15-1.35.73-2.19.23c-1.19-.71-.98-1.61-.27-2.04c1.56-.95 3.79-3.28 4.77-4.92l2.05 2.36c-1.26 1.8-2.62 3.31-4.36 4.37m-5.4-3.81c-.24.15-1.19.4-2.15-.27c-.62-.44-.83-1.43-.12-1.86c1.79-1.08 4.41-3.83 5.62-5.78l2.04 2.35c-1.5 2.18-3.71 4.53-5.39 5.56"/><path fill="#9e740b" d="m110.48 120.5l.4-3.1s1.55.01 4.04-2.48s2.48-4.04 2.48-4.04l3.1-.4c2.28-.4 4.24 1.64 3.92 3.91c-.31 2.13-1.5 4.54-3.49 6.54c-1.99 1.99-4.4 3.18-6.54 3.49c-2.26.32-4.2-1.65-3.91-3.92m-32.11-8.26l10.5-12.84l5.27-5.27l5.27-5.27l12.84-10.5c.62-.52 1.53-.48 2.11.09c.58.58.61 1.52.06 2.14c-2.78 3.1-8.38 9.59-10.89 12.26c-1.76 1.88-3.6 3.75-5.26 5.4c-1.65 1.65-3.53 3.49-5.4 5.26c-2.67 2.51-9.16 8.11-12.26 10.89c-.62.55-1.55.52-2.14-.06c-.59-.57-.62-1.48-.1-2.1"/><path fill="#82aec0" d="M111.16 28.01c9.76-9.76 13.29-24.46 13.29-24.46L31.84 96.16l5.59 5.59c0-.01 63.97-63.98 73.73-73.74"/><path fill="#c9e3e6" d="M99.99 16.84c9.76-9.76 24.46-13.29 24.46-13.29L31.84 96.16l-5.59-5.59z"/><path fill="#874d36" d="m29.91 98.08l-4.38-4.38l-14.93 17.18l1.59 4.93l4.93 1.59l17.18-14.93z"/><path fill="#693928" d="m29.91 98.08l-4.39-4.39l-14.92 17.19s-1.54 1.79 1.59 4.92s4.92 1.59 4.92 1.59l17.18-14.93z"/><path fill="#9e740b" d="m17.52 120.5l-.4-3.1s-1.55.01-4.04-2.48s-2.48-4.04-2.48-4.04l-3.1-.4c-2.27-.29-4.24 1.64-3.92 3.91c.31 2.13 1.5 4.54 3.49 6.54c1.99 1.99 4.4 3.18 6.54 3.49c2.26.32 4.2-1.65 3.91-3.92m32.11-8.26L39.13 99.4l-5.27-5.27l-5.27-5.27l-12.84-10.5c-.62-.52-1.53-.48-2.11.09c-.58.58-.61 1.52-.06 2.14c2.78 3.1 8.38 9.59 10.89 12.26c1.76 1.88 3.6 3.75 5.26 5.4c1.65 1.65 3.53 3.49 5.4 5.26c2.67 2.51 9.16 8.11 12.26 10.89c.62.55 1.55.52 2.14-.06c.59-.57.62-1.48.1-2.1"/><path fill="#e2a610" d="M5.1 113.86a8.1 8.1 0 0 0 2.86 4.36c2 1.58 3.16.38 2.26-1.44c-.73-1.46-1.28-2.19-2.37-4.13c-1.03-1.83-3.24-.75-2.75 1.21m12.37-31.18c-.86-1.01.49-1.36 2.51.36s10.52 8.98 10.52 8.98c2.73 2.48 1.35 5.04 1.35 5.04c-2.21-1.75-13.52-13.37-14.38-14.38"/><path fill="#a65f3e" d="M16.55 113.63c.24.15 1.15.59 2.27-.37c.63-.54.7-1.14-.01-1.57c-1.56-.95-3.56-3.44-4.42-5.17l-2.09 2.41c1.1 1.84 2.46 3.61 4.25 4.7m4.36-5.23c.24.15 1.35.73 2.19.23c1.19-.71.98-1.61.27-2.04c-1.56-.95-3.79-3.28-4.77-4.92l-2.05 2.36c1.25 1.8 2.62 3.31 4.36 4.37m5.39-3.81c.24.15 1.19.4 2.15-.27c.62-.44.83-1.43.12-1.86c-1.79-1.08-4.41-3.83-5.62-5.78l-2.04 2.35c1.5 2.18 3.71 4.53 5.39 5.56"/><path fill="#2f7889" d="m64 75.17l5.57 5.58l9.36-12.99L75.17 64z"/><path fill="#e2a610" d="M102.26 87.83c-1.88 1.56 1.47 2.07 3.81-.29l4.7-4.67c1.17-1.19 1.17-3.23-1-1.53zm16.49 27.11c-.67 1.04-.38 2.07.71 2.08c.78.01 1.62-.57 2.01-.96c.57-.57.98-1.03 1.26-2.2c.37-1.57-1.33-3.15-2.33-1.64c-.89 1.34-.98 1.69-1.65 2.72"/><path fill="#82aec0" d="M157.2 21.54c-9.76-9.76-13.29-24.46-13.29-24.46l92.61 92.61l-5.59 5.59c0-.01-63.97-63.98-73.73-73.74"/><path fill="#c9e3e6" d="M168.37 10.37C158.61.61 143.9-2.92 143.9-2.92l92.61 92.61l5.59-5.59z"/><path fill="#874d36" d="m238.44 91.61l4.38-4.38l14.94 17.18l-1.6 4.92l-4.92 1.6L234.05 96z"/><path fill="#693928" d="m238.44 91.61l4.39-4.39l14.93 17.18s1.43 1.9-1.59 4.92s-4.92 1.59-4.92 1.59L234.05 96z"/><path fill="#a65f3e" d="M251.76 107.16c-.24.15-1.15.59-2.27-.37c-.63-.54-.7-1.14.01-1.57c1.56-.95 3.56-3.44 4.42-5.17l2.09 2.41c-1.09 1.83-2.45 3.6-4.25 4.7m-4.35-5.23c-.24.15-1.35.73-2.19.23c-1.19-.71-.98-1.61-.27-2.04c1.56-.95 3.79-3.28 4.77-4.92l2.05 2.36c-1.26 1.8-2.62 3.31-4.36 4.37m-5.39-3.82c-.24.15-1.19.4-2.15-.27c-.62-.44-.83-1.43-.12-1.86c1.79-1.08 4.41-3.83 5.62-5.78l2.04 2.35c-1.5 2.19-3.71 4.54-5.39 5.56"/><path fill="#9e740b" d="m250.84 114.03l.4-3.1s1.55.01 4.04-2.48s2.48-4.04 2.48-4.04l3.1-.4c2.27-.29 4.24 1.64 3.92 3.91c-.31 2.13-1.5 4.54-3.49 6.54c-1.99 1.99-4.4 3.18-6.54 3.49c-2.27.32-4.2-1.65-3.91-3.92m-32.12-8.26l10.5-12.84l5.27-5.27l5.27-5.27l12.84-10.5c.62-.52 1.53-.48 2.11.09c.58.58.61 1.52.06 2.14c-2.78 3.1-8.38 9.59-10.89 12.26c-1.76 1.88-3.6 3.75-5.26 5.4c-1.65 1.65-3.53 3.49-5.4 5.26c-2.67 2.51-9.16 8.11-12.26 10.89c-.62.55-1.55.52-2.14-.06c-.58-.57-.62-1.49-.1-2.1"/><path fill="#82aec0" d="M251.51 21.54c9.76-9.76 13.29-24.46 13.29-24.46l-92.6 92.61l5.59 5.59c-.01-.01 63.96-63.98 73.72-73.74"/><path fill="#c9e3e6" d="M240.34 10.37C250.1.61 264.8-2.92 264.8-2.92l-92.6 92.61l-5.59-5.59z"/><path fill="#874d36" d="m170.27 91.61l-4.39-4.38l-14.93 17.18l1.6 4.92l4.92 1.6L174.65 96z"/><path fill="#693928" d="m170.27 91.61l-4.39-4.39l-14.93 17.18s-1.54 1.79 1.59 4.92s4.92 1.59 4.92 1.59L174.65 96z"/><path fill="#9e740b" d="m157.87 114.03l-.4-3.1s-1.55.01-4.04-2.48s-2.48-4.04-2.48-4.04l-3.1-.4c-2.27-.29-4.24 1.64-3.92 3.91c.31 2.13 1.5 4.54 3.49 6.54c1.99 1.99 4.4 3.18 6.54 3.49c2.27.32 4.2-1.65 3.91-3.92m32.12-8.26l-10.5-12.84l-5.27-5.27l-5.27-5.27l-12.84-10.5c-.62-.52-1.53-.48-2.11.09c-.58.58-.61 1.52-.06 2.14c2.78 3.1 8.38 9.59 10.89 12.26c1.76 1.88 3.6 3.75 5.26 5.4c1.65 1.65 3.53 3.49 5.4 5.26c2.67 2.51 9.16 8.11 12.26 10.89c.62.55 1.55.52 2.14-.06c.58-.57.62-1.49.1-2.1"/><path fill="#e2a610" d="M144.96 107.28c.05.3.15.62.33.9c.17.26.41.48.66.66c2.43 1.78 5.16-.07 3.12-2.72c-1.62-2.1-4.46-1.17-4.11 1.16m12.86-31.08c-.86-1.01.49-1.36 2.51.36s10.52 8.98 10.52 8.98c2.73 2.48 1.35 5.04 1.35 5.04c-2.21-1.75-13.51-13.37-14.38-14.38"/><path fill="#a65f3e" d="M156.91 107.16c.24.15 1.15.59 2.27-.37c.63-.54.7-1.14-.01-1.57c-1.56-.95-3.56-3.44-4.42-5.17l-2.09 2.41c1.09 1.83 2.45 3.6 4.25 4.7m4.35-5.23c.24.15 1.35.73 2.19.23c1.19-.71.98-1.61.27-2.04c-1.56-.95-3.79-3.28-4.77-4.92l-2.05 2.36c1.26 1.8 2.62 3.31 4.36 4.37m5.39-3.82c.24.15 1.19.4 2.15-.27c.62-.44.83-1.43.12-1.86c-1.79-1.08-4.41-3.83-5.62-5.78l-2.04 2.35c1.5 2.19 3.71 4.54 5.39 5.56"/><path fill="#2f7889" d="m204.35 68.7l5.58 5.57l9.36-12.98l-3.76-3.76z"/><path fill="#e2a610" d="M242.61 81.35c-1.88 1.56 1.47 2.07 3.81-.29l4.7-4.67c1.17-1.19 1.17-3.23-1-1.53z"/></symbol>
+  <symbol id="VICTORY_POINT" viewBox="0 0 128 128"><path fill="#fec417" d="M97.12 59.35c2.22-1.83 15.04-9.76 22.06-16.44c5.48-5.22 7.6-18.85-.83-25.48c-10.96-8.61-21.48.43-21.48.43s-.92-5.11-7.32-8.11c-8.06-3.78-18.27-5.19-27.66-5.07c-9.1.11-17.48 1.21-24.92 4.86c-6.66 3.27-7.06 7.93-7.06 7.93s-8.74-8.35-19.45-1.57C-.24 22.69 2.83 36.29 7.98 42c6.71 7.44 14.77 11.23 18.43 13.97c3.65 2.74 7.15 5.35 7.15 7.7s-1.04 2.87-1.44 2.74c-.39-.13-1.08-2.42-2.87-1.44c-2.44 1.35-1.7 6.79 3.39 7.31c4.93.51 5.87-4.7 5.87-4.7l.78-5.09l8.09 5.61l8.87 7.31l-.26 6.26s-.39 4.83-2.74 9.01s-6.13 8.35-6.13 8.35l-.12 3.78l32.89-.78l-1.04-3.65s-4.24-4.66-6.79-9.66c-1.82-3.58-2.11-7.19-2.11-7.19l-.08-8.98l17.07-10.46s1.83 1.44 1.57 1.96s-.32 5.85 3.78 7.83c4.05 1.96 7.31-.52 6.92-3.92c-.39-3.39-2.48-2.22-3.13-1.7s-2.09.65-2.48-1.31c-.4-1.94 1.3-3.77 3.52-5.6M13.09 40.89l-3.91-11.9l4.73-6.19l5.3-1.55s6.77 5.05 7.01 5.46s4.32 8.8 4.32 8.8l5.38 19.48zm76.86 15.65c.08-.41 5.05-20.87 5.05-20.87c0-.24 3.5-1.87 3.5-2.2s6.36-10.68 6.36-10.68l10.6.41l2.2 10.51l-5.3 8.72c.01.01-22.49 14.51-22.41 14.11"/><path fill="#ffa828" d="M119.92 30.64c-.78-9.32-10-11.55-13.79-10.2s-6.25 3.88-7.09 7.48c-.68 2.91-1.36 4.85-2.14 5.15c-.86.32-1.65.19-1.65.19s-.14-6.3-.1-8.84c.1-5.24 1.7-6.58 1.7-6.58s-.34-1.77-1.02-2.75c-.68-.97-1.94-2.23-1.94-2.23s.29 2.52-.97 3.11s-2.62-.29-2.62-.29l1.26 5.24s-2.04 26.12-2.23 26.7s-7.86 13.88-7.86 13.88s-4.47 4.18-6.6 5.15c-2.14.97-3.98 3.5-12.23 3.59c-8.25.1-15.34-6.41-15.34-6.41l-7.09-6.8l-5.24-15.44l-.78-15.73l.33-5.72l.23-2.39l-.37-1.21s-.68.68-1.94.39s-1.75-1.94-1.75-1.94s-.49.78-.58 1.17c-.1.39-.2 1.29-.2 1.29s1.36 1.43 1.65 3.47s-.1 10.49-1.55 10.29c-1.46-.19-.98-7.28-6.51-10c-4.79-2.36-11.94-1.65-14.86 4.27c-2.91 5.92-.78 12.91 8.35 19.42s18.85 11.98 20.39 17.2c1.84 6.21-2.33 9.9-2.33 9.9s3.03-.42 4.52-3.67c.48-1.05.66-2.58.73-3.49c3.45 4.5 8.04 8.31 14.12 10.15c2.3.79 4.89 1.19 8.49 1.19c.52 0 1.03-.02 1.54-.04c4.21-.15 7.81-.94 11.3-2.67c4.71-2.18 8.36-5.51 11.18-9.29c-.08.9.47 3.14 1.52 4.91c1.84 3.11 4.95 3.3 4.95 3.3s-4.27-2.52-3.4-8.54s4.85-8.16 10.87-12.04c6.04-3.89 19.82-11.85 19.05-21.17M21.27 43.85c-2.71-1.91-7.46-4.46-9.42-8.35c-2.61-5.19-.49-11.46 4.47-12.23c10.3-1.62 10.49 11.17 11.17 12.72s2.62 1.65 2.62 1.65s.07.86.35 2.52c.01.05.02.09.02.14l.03.15c.19 1.13.46 2.54.84 4.15l.03.12c.21.91.43 1.77.66 2.56c.46 1.66 1.02 3.45 1.71 5.29c-1-.68-6.73-4.65-12.48-8.72m93.31-7.19c-2.15 3.48-6.5 6.07-9.71 8.25c-4.14 2.81-10.3 7.03-12.04 8.21c.4-1.06.75-2.11 1.07-3.14c.52-1.36 1.07-3.02 1.45-4.81c1-4.7 1.17-8.81 1.17-8.81s2.04.58 3.3-.78s1.73-5.58 2.91-7.57c1.84-3.11 5.53-6.31 11.07-2.43c3.2 2.25 3.32 6.96.78 11.08M60.52 79.31l5.65-.07s.15 6.17 1.04 10.77c.89 4.61 2.08 9.73 2.08 9.73s-11.51 3.86-11.44-.3s1.78-12.26 1.78-12.26s1.04-9.65.89-7.87"/><path fill="#ffa828" d="M51.04 15.19s6.29-.71 12.14-.62s11.87 1.24 11.87 1.24s-.35 19.58-1.42 30.57c-1.06 10.99-5.22 19.22-6.33 21.55c-1.07 2.26-1.85 3.47-1.85 3.47l-5.64-.66l-9.75-19.58z"/><path fill="#ffefab" d="M43.51 18.12s1.77-.89 4.34-1.86c2.33-.88 4.43-1.15 4.43-1.15s.06 12.98.27 22.24c.18 7.89 3.1 20.82 4.52 24.28s3.98 8.74 3.98 8.74s-5.15-.74-8.32-4.76c-1.67-2.12-9.48-18.52-9.75-29.33s.79-18.43.53-18.16"/><path fill="#fffcfd" d="M40.58 19.62c-.18.53-1.59 11.7.62 22.06s5.48 17.45 7.64 20.26c1.92 2.49 3.17 3.67 3.88 3.67s-2.92-8.59-4.61-15.33c-1.68-6.73-2.57-14.8-2.75-18.78c-.18-3.99-.35-14.27-.35-14.27s-1.95.89-2.39 1.15c-.44.27-2.04 1.24-2.04 1.24"/><path fill="#ffefab" d="M53.34 99.01s3.81-6.2 4.61-10.9s1.24-8.86 1.24-8.86l2.36.1s-.23 6.81-.5 11.42s-1.06 9.13-1.06 9.13z"/><path fill="#d1701c" d="M56.27 75.41s1.77-1.73 6.64-1.73s6.96 1.87 6.96 1.87l.13 6.01s-3.24-1.01-7.18-1.06c-3.28-.04-6.81 1.18-6.81 1.18zM35 15.72c.82-.76 8.68-6.66 27.29-6.82c20.02-.18 27.53 5.62 28 5.94c.53.35 1.15 1.95.89 2.66c-.27.71-.8.97-2.3.35c-1.51-.62-8.95-6.05-26.85-5.49c-17.19.53-24.48 5.76-25.25 6.2c-.62.35-1.77.44-2.3-.27c-.54-.7-.01-2.07.52-2.57m56.18 4.17c-2.3.18-.71 18.7-5.58 30.3c-5.22 12.41-11.88 15.95-11.61 16.66s6.79-1.26 10.9-7.09c3.81-5.4 6.11-10.19 7.18-16.57c1.05-6.38 1.67-23.5-.89-23.3m-56.67 2.12c-.58-.03.01 9.21-.93 13.27c-.36 1.56-1.24 1.88-1.33 2.23s1.93 12.24 5.32 17.46c3.28 5.05 9.75 11.34 10.81 10.28s-4.7-4.61-8.59-12.32c-2.24-4.42-4.52-11.08-4.61-18.7c-.06-5.04.57-12.15-.67-12.22"/><path fill="#865c50" d="m86.77 112.71l-.01-14.29H40.89c.14 0 .03 11.62.01 14.34h-6.52v10.35h58.25v-10.35z"/><path fill="#fcc219" d="M55.59 105.93c-1.13-.05-2.43.18-2.48 1.58s-.05 5.45-.05 6.22s.63 1.44 2.21 1.49s16.41 0 17.45 0s1.58-.9 1.62-1.8c.05-.9-.05-4.69-.05-5.72c0-1.71-1.53-1.71-2.57-1.71c-1.12-.02-16.13-.06-16.13-.06"/></symbol>
+  <symbol id="ROAD_BUILDING" viewBox="0 0 128 128"><path fill="#a1d1da" d="m32.17 68.27l16.3-2.68s-6.18-6.77-14.44-8.56s-11.83-1.49-11.83-1.49s-6.1-3.87-10.27-5.14s-8.05-.77-8.05-.77l-.04 17.4zm62.39 1.71l-14.6-4.78s9.33-6.72 14.42-8.08c5.37-1.43 11.29-.87 11.29-.87s4.43-3.89 9.55-5.89s8.97-2.07 8.97-2.07l-.01 17.54s-5.07 5.91-5.17 5.77c-.08-.15-24.45-1.62-24.45-1.62"/><path fill="#518e2c" d="M99.16 65s2.6-3.99 5.61-4.23c3.97-.31 5.35.7 5.35.7s1.9-1.39 3.66-1.34c2.53.07 4.01 2.53 4.01 2.53s1.2-3.49 2.6-3.45c2.39.07 2.74 6.06 2.74 6.06L115 68.38zm-94.41.86s2.14-6.42 3.62-6.35s2.6 2.89 2.6 2.89s1.42-7.31 3.6-7.31c2.04 0 3.36 10.2 3.36 10.2l2.96 1.27l3.44-.85s1.62-4.36 2.75-4.29c1.06.07 1.76 2.25 1.76 2.25s.77-4.15 2.39-4.15c1.83 0 2.96 5.98 2.96 5.98l-15.83 5.4z"/><path fill="#7db240" d="m124.2 64.68l.01 51.99c0 4.15-3.37 7.52-7.52 7.52H11.38c-4.15 0-7.52-3.37-7.52-7.52l-.03-51.28z"/><path fill="#5e6367" d="M48.49 65.14s6.33-.14 16.83-.15c10.19-.01 15.67-.05 15.67-.05l33.78 59.26H12.35z"/><path fill="#fff" d="m18.41 124.2l32.05-59.1l1.05-.03h1.23l-30.52 59.14l-1.8.03zm61.08-59.26l-1.32-.02l-1.48.03l29.45 59.25h3.16zm-33.86 55.13l4.34.1l2.94-13.57l-4.04-.05zm29.44-13.17l3.92-.07l2.95 13.29h-4.99zm-.96-5.6l3.89-.1l-2.45-10.83H72.3zM56.26 90.13h-3.35l-2.59 11.23h3.59zm-.35-12.37l2.89.05l-1.54 7.58l-3.35.05zm1.95-7.69c-.1.25-1.15 4.49-1.15 4.49h2.84l.75-4.49zm.64-2.24h2.4l.48-2.83s-.88-.01-1.19-.01s-1.02.02-1.02.02zm10.33-.01h2.65l-.58-2.85l-1.22-.02l-1.18.03zm.64 2.51l2.33-.05l.93 4.33l-2.74.05zm1.12 7.49l2.7-.09l1.53 7.9l-3.35.05z"/><path fill="#9a9a9a" d="M17.47 20.21v60.02h5.71V19.12zm87.02 62.47l.4-62.85l5.73.4l-.3 62.45z"/><path fill="#c8c8c8" d="M113.13 21.36H13.98c-1.1 0-2-.9-2-2s.9-2 2-2h99.14c1.1 0 2 .9 2 2s-.89 2-1.99 2M14.1 40.92a2 2 0 1 1 0-4l99.38-.12a2 2 0 1 1 0 4z"/><path fill="#c8c8c8" d="m87.58 36.263l18.144-18.145l2.475 2.475l-18.145 18.144zM20.287 21.157l2.475-2.475L40.87 36.79l-2.475 2.475z"/><path fill="#dfe1e0" d="M90.79 48.61h-53.9a3.64 3.64 0 0 1-3.64-3.64V11.84a3.64 3.64 0 0 1 3.64-3.64h53.9a3.64 3.64 0 0 1 3.64 3.64v33.13a3.64 3.64 0 0 1-3.64 3.64"/><path fill="#1b9372" d="m36.39 45.46l.29-34.59l54.51.19v34.31z"/><path fill="#85d59e" d="m69.81 25.49l.16-8.6h14.87v8.68s-14.95-.16-15.03-.08m-24.7-4.51c0 3.54 2.81 5.79 5.95 5.79c3.13 0 5.71-2.25 5.71-5.87s-3.29-5.87-5.71-5.87c-3.14 0-5.95 2.17-5.95 5.95"/><path fill="#fefffe" d="M48.62 29.18h5.06v5.22s5.95-2.17 6.43-1.61s-7.8 9.24-8.76 9.24s-9.81-8.52-9.48-9.16c.32-.64 6.75 1.21 6.75 1.21zm26.53.32h5.06v5.22s5.95-2.17 6.43-1.61s-7.8 9.24-8.76 9.24s-9.81-8.52-9.48-9.16c.32-.64 6.75 1.21 6.75 1.21z"/></symbol>
+  <symbol id="MONOPOLY" viewBox="0 0 128 128"><path fill="#ffca28" d="M93.46 39.45c6.71-1.49 15.45-8.15 16.78-11.43c.78-1.92-3.11-4.92-4.15-6.13c-2.38-2.76-1.42-4.12-.5-7.41c1.05-3.74-1.44-7.87-4.97-9.49s-7.75-1.11-11.3.47s-6.58 4.12-9.55 6.62c-2.17-1.37-5.63-7.42-11.23-3.49c-3.87 2.71-4.22 8.61-3.72 13.32c1.17 10.87 3.85 16.51 8.9 18.03c6.38 1.92 13.44.91 19.74-.49"/><path fill="#e2a610" d="M104.36 8.18c-.85 14.65-15.14 24.37-21.92 28.65l4.4 3.78s2.79.06 6.61-1.16c6.55-2.08 16.12-7.96 16.78-11.43c.97-5.05-4.21-3.95-5.38-7.94c-.61-2.11 2.97-6.1-.49-11.9m-24.58 3.91s-2.55-2.61-4.44-3.8c-.94 1.77-1.61 3.69-1.94 5.67c-.59 3.48 0 8.42 1.39 12.1c.22.57 1.04.48 1.13-.12c1.2-7.91 3.86-13.85 3.86-13.85"/><path fill="#ffca28" d="M61.96 38.16S30.77 41.53 16.7 68.61s-2.11 43.5 10.55 49.48s44.56 8.09 65.31 3.17s25.94-15.12 24.97-24.97c-1.41-14.38-14.77-23.22-14.77-23.22s.53-17.76-13.25-29.29c-12.23-10.24-27.55-5.62-27.55-5.62"/><path fill="#6b4b46" d="M74.76 83.73c-6.69-8.44-14.59-9.57-17.12-12.6c-1.38-1.65-2.19-3.32-1.88-5.39c.33-2.2 2.88-3.72 4.86-4.09c2.31-.44 7.82-.21 12.45 4.2c1.1 1.04.7 2.66.67 4.11c-.08 3.11 4.37 6.13 7.97 3.53c3.61-2.61.84-8.42-1.49-11.24c-1.76-2.13-8.14-6.82-16.07-7.56c-2.23-.21-11.2-1.54-16.38 8.31c-1.49 2.83-2.04 9.67 5.76 15.45c1.63 1.21 10.09 5.51 12.44 8.3c4.07 4.83 1.28 9.08-1.9 9.64c-8.67 1.52-13.58-3.17-14.49-5.74c-.65-1.83.03-3.81-.81-5.53c-.86-1.77-2.62-2.47-4.48-1.88c-6.1 1.94-4.16 8.61-1.46 12.28c2.89 3.93 6.44 6.3 10.43 7.6c14.89 4.85 22.05-2.81 23.3-8.42c.92-4.11.82-7.67-1.8-10.97"/><path fill="none" stroke="#6b4b46" stroke-miterlimit="10" stroke-width="5" d="M71.16 48.99c-12.67 27.06-14.85 61.23-14.85 61.23"/><path fill="#6d4c41" d="M81.67 31.96c8.44 2.75 10.31 10.38 9.7 12.46c-.73 2.44-10.08-7.06-23.98-6.49c-4.86.2-3.45-2.78-1.2-4.5c2.97-2.27 7.96-3.91 15.48-1.47"/><path fill="#6b4b46" d="M81.67 31.96c8.44 2.75 10.31 10.38 9.7 12.46c-.73 2.44-10.08-7.06-23.98-6.49c-4.86.2-3.45-2.78-1.2-4.5c2.97-2.27 7.96-3.91 15.48-1.47"/><path fill="#e2a610" d="M96.49 58.86c1.06-.73 4.62.53 5.62 7.5c.49 3.41.64 6.71.64 6.71s-4.2-3.77-5.59-6.42c-1.75-3.35-2.43-6.59-.67-7.79"/></symbol>
+  <symbol id="YEAR_OF_PLENTY" viewBox="0 0 128 128"><path fill="#f5b03e" d="M16.4 31.73s-6.45.51-7.31 1.96c-.87 1.45-.92 3.68-.92 6.13c0 2.46-.1 8.1-.1 8.1l1.54 3.31s.29 42.19.29 43.5c0 1.3 0 2.89 1.88 3.9s49.66 24.09 51.15 24.71c2.25.93 3.32.58 3.32.58l53.09-88.79s-.17-2.43-2.38-3.01c-1.27-.32-100.56-.39-100.56-.39"/><path fill="#e07f14" d="M65.68 60.92c-.81 2.23-.44 25.29-.3 42.06c.14 16.76-.43 20.23 0 20.81s1.6.02 4.91-1.45c6.15-2.72 35.69-17.34 37.86-18.64s7.47-3.99 8.34-5.44s1.34-14.94 1.63-25.77c.29-10.84.58-19.51.58-19.51l1.3-3.9s-.28-10.54-.33-11.7c-.09-1.92-.3-2.91-.79-2.67c-.7.33-6.54 5.12-22 12.64c-9.71 4.71-30.64 12.03-31.2 13.57"/><path fill="#fdd717" d="M65.82 11.21c-4.33-.2-16.18 6.65-27.6 10.4S9.56 32.9 9.41 33.34c-.14.43 6.94 3.6 11.46 5.77c5.37 2.57 25.87 12.28 29.62 13.87c3.76 1.59 12.72 5.31 14.16 5.2c2.02-.14 21.1-7.66 30.78-12.28s21.78-11.78 21.94-13.52c.07-.78-17.8-7.45-26.71-11.48c-17.2-7.79-21.67-9.54-24.84-9.69"/><path fill="#e37d14" d="M8.12 49.77c.15 1.88 1.18 2.55 3.8 3.69s52.15 26.87 53.29 26.87s1.48-4.08.23-3.97c-.68.06-16.95-7.67-32.15-15.39C20.39 54.43 8.04 47.9 8.04 47.9z"/><path fill="#ba5e0d" d="M120.01 48.99S67.12 75.89 66.6 76.15s-1.35.17-1.35.17l-.04 4.01s.49.11 1.04-.06c.32-.1 52.23-26.97 52.46-27.05s1.23-.68 1.44-1.95c.18-1.02-.14-2.28-.14-2.28"/><path fill="#af0f1b" d="m28.86 97.42l10.35 15.4l4.53 1.55s.37-16.8.52-29.25c.21-18.19.13-34.78.39-35.72c.43-1.59 20.56-8.12 20.56-8.12S87.95 48.41 88.67 50c.32.7.07 12.48 0 26.21c-.09 17.34-.06 37.36-.06 37.36s2.35-.01 2.63-.88c.29-.87 1.45-7.58 1.45-7.58l8.82-58.79l4.48-5.78l-6.22-11.84l-25.52-12.56l-8.77 1.97l-9.49-1.45l-30.1 21.63l3.51 7.12l8.61 4.39z"/><path fill="#dc0d28" d="M91.28 49.39c-.55 1.21-.23 63.56-.23 63.56s2.75-1.52 6.29-3.22c3.52-1.69 6.05-2.74 6.27-3.62s.61-62.54.61-62.54z"/><path fill="#ff2a23" d="M41.35 48.1c.33.36-.21 65.06-.88 65.21c-.53.13-12.58-5.25-12.58-5.8s.97-62.38.97-62.38S40.37 47 41.35 48.1m23.88-33.85c-3.33 0-7.01.95-8.08 3.74s-1.31 6.94-1.31 10.04c0 2.97-.48 10.57 8.67 10.45s9.42-3.51 9.56-10.99c.12-6.24-.71-9.27-1.54-10.57c-.74-1.17-3.2-2.67-7.3-2.67"/><path fill="#fcc9d2" d="M59.94 29.69c2.08.12 2.97-4.45 4.57-6.95c1.6-2.49 3.27-4.16 2.67-5.46c-.49-1.08-4.84-1.43-7.19 1.84c-1.65 2.31-1.94 10.46-.05 10.57"/><path fill="#ff2a23" d="M73.33 16.42s2.95 3 3.72 8.88s-.12 10.45-.12 10.45s14.66-.44 19.72.53c4.99.97 6.73 3.17 6.73 4.77s-3.28 2.89-6.61 2.65s-5.58-.42-6 .42s.18 2.14 4.81 2.49c4.63.36 9.98-.3 11.64-6.06s1.72-15.74 1.13-22.93s-1.89-11.3-5.11-12.86c-3.39-1.63-11.88-1.9-19.9 2.61s-10.01 9.05-10.01 9.05"/><path fill="#fcc9d2" d="M89.94 9.58c-1.04-1.34-4.39-1.3-6.18.77c-1.9 2.2-2.32 10.57.12 11.05c2.76.54 2.26-3.98 4.28-6.77c1.98-2.73 2.79-3.74 1.78-5.05"/><path fill="#ff2a23" d="M56.38 16.71S45.15 3.62 32.32 3.82c-7.72.12-9.68 4.57-10.1 6.41s-3.62 20.14.65 30.05S36 47.62 37.39 47.3c1.78-.42 5.57-1.72 5.21-3.09s-12.95 3.56-13.07-2.08s8.91-6.24 13.07-6.36s11.29.83 11.29.83s-1.25-6.83-.42-11.7s2.91-8.19 2.91-8.19"/><path fill="#fcc9d2" d="M28.88 8.57c-1.6 1.66-2.26 11.23-1.25 15.98s1.9 6.77 3.98 6.36c1.74-.35 2.79-9.67 3.62-12.95c.89-3.5 3.09-7.22 2.2-8.85c-1.36-2.5-6.88-2.27-8.55-.54"/></symbol>
+  <symbol id="BOAT" viewBox="0 0 128 128"><path fill="none" stroke="#82aec0" stroke-linecap="round" stroke-miterlimit="10" stroke-width="3" d="M75.27 5.53L67.8 112.21"/><path fill="#ff7043" d="M11.82 103.13s6.54-26.89 21.79-53.35C47.34 25.96 74.13 4 74.13 4s-8.09 34.67-9.6 55.27c-1.92 26.18 2.53 38.51 2.53 38.51S56.01 92.8 43.96 94c-17.58 1.75-32.14 9.13-32.14 9.13"/><path fill="#f4511e" d="m76.27 92.02l32.6-1.74L76.84 5.26z"/><path fill="#ffab91" d="M64.05 71.92c-13.26-2.53-29.67-1.98-42.29 2.04c-1.94 4.58-4.44 11.48-4.44 11.48c13.84-6.34 32.08-7.08 47.1-3.23c-.22-2.99-.37-6.41-.37-10.29M34.38 48.48c-.26.43-.52.87-.78 1.3c-2.03 3.52-3.86 7.06-5.52 10.55c10.61-3.75 25.09-3.38 36.48-1.6c.25-3.19.65-6.69 1.15-10.35c-9.52-1.38-22.02-1.88-31.33.1M52.49 24.8c-3.05 3.34-6.16 6.95-9.13 10.74c7.04-1.25 17-.57 24.3.41c.57-3.3 1.17-6.56 1.77-9.66c-5.03-.75-11.99-1.69-16.94-1.49"/><path fill="#bf360c" d="m76.34 81.48l28.41-2.14l-3.13-8.29l-25.22 1.91zm17.15-32.01l-16.95 1.27l-.05 8.53l20.16-1.41zm-8.14-21.6l-8.67.65l-.05 8.59l11.87-.9z"/><path fill="#e0e0e0" d="M84.25 99.04L52.59 96.4s-5.44.22-10.17.22s-7.14 10.03-7.14 10.03l54.68 3.2l-1.9-7.58a4.305 4.305 0 0 0-3.81-3.23"/><path fill="#82aec0" d="M46.21 107.29s3.13-10.89 6.38-10.89c2.67 0 24.49 1.96 32.1 2.65c1.57.14 2.87 1.26 3.25 2.79l2 8.01z"/><path fill="#b9e4ea" d="M24.31 124c-9.67 0-13.35-17.9-13.78-20.59a.62.62 0 0 1 .69-.72c35.65 4.31 97.99 7.12 107.13 7.52c.51.02.8.58.54 1.01l-6.84 11.07a3.62 3.62 0 0 1-3.07 1.71z"/><g fill="#37474f"><circle cx="62.01" cy="102.44" r="2.83"/><circle cx="72.24" cy="103.18" r="2.66"/><circle cx="82.46" cy="103.92" r="2.49"/></g><path fill="#e0e0e0" d="M62.01 99.61q-.345 0-.66.09c1.24.3 2.17 1.41 2.17 2.75s-.93 2.45-2.17 2.75c.21.05.43.09.66.09c1.57 0 2.83-1.27 2.83-2.83s-1.26-2.85-2.83-2.85m10.23.91c-.23 0-.45.04-.66.09c1.15.3 2 1.33 2 2.57s-.85 2.27-2 2.57q.315.09.66.09c1.47 0 2.66-1.19 2.66-2.66s-1.19-2.66-2.66-2.66m10.22.91c-.23 0-.45.04-.66.1c1.05.29 1.82 1.24 1.82 2.39c0 1.14-.77 2.09-1.82 2.39c.21.06.43.1.66.1a2.49 2.49 0 0 0 0-4.98"/><path fill="#bf360c" d="M116.7 114.72c-77.41-1.38-104.5-4.6-104.5-4.6c-.53-1.63-1-3.53-1-3.53c35.62 3.26 106.35 6.6 106.35 6.6z"/><path fill="none" stroke="#82aec0" stroke-linecap="round" stroke-miterlimit="10" stroke-width="3" d="M71.09 91.79h36.77"/></symbol>
+  <symbol id="ROBBER" viewBox="0 0 128 128"><g class="halo"><path d="M79.05 13.39L49.63 32.88s1 1.42 1.68 2.07c1.42 1.36 2.34 1.81 2.34 1.81l-.58 2l-7.33 4.25s-.26 3.36 3.48 5.3c3.1 1.61 6.19 1.62 6.19 1.62v4.83s3.08 6 9.34 6S74 53.93 74 53.93l.08-4.17s2.82-.28 5.51-1.85c2.04-1.2 2.76-3.16 2.78-4.83c.02-1.42-.11-1.7-.11-1.7l-8.52-4.45s3.79-2.3 5.83-7.5c3.84-9.75-.52-16.04-.52-16.04M63.32 76.52l-21.21 5.05s-.56.78-.55 1.62c.02 1.41.62 1.74.62 1.74L33.71 95.2s-.99 2.03-.94 4.6c.05 2.46 1.07 3.97 1.21 3.9l-2.75 3.67l-1.75.75s-.95 1.54-.83 3.42c.15 2.32 1.65 4.79 7.5 7.5c6.05 2.81 12.59 5.33 27.76 5.33s26.67-3 31.42-6.33s5.13-6.23 5.21-7.48a5.2 5.2 0 0 0-.55-2.69c-.04-.07-.13-.21-.13-.21l-3.75-4.05s.9-2.23.79-4.6c-.14-2.99-1.65-5.15-1.65-5.15l-8.84-7.67l.08-2s.15-.64-.14-1.71c-.25-.92-.45-1.43-.66-1.75c-.62-.95-1.38-.85-1.38-.85z"/><path d="M49.6 32.88s-4.69-5.79-2.69-14.96S57.15 2.84 66.49 4.17s13.09 10.17 13.09 10.17s-.27 11.02-10.36 16.36s-19.62 2.18-19.62 2.18"/><path d="M62.66 7.09c2.21 1.26 1.01 2.67-2.33 4.83c-3.1 2.01-6.83 7.92-7.84 9.42s-1.67 1.67-2.17 1.33s-2.08-1.17-.67-5.92s5.17-7.75 7-8.84c1.84-1.07 4.26-1.82 6.01-.82"/><path d="M53.65 36.76s4.71 3.14 9.79 3.2c7.17.07 10.3-3.03 10.3-3.03s3.39-.35 5.81.91c2.12 1.1 2.71 3.56 2.71 3.56s-2.24 5.83-18.56 5.39c-16.33-.44-17.96-3.77-17.96-3.77s-.43-3.43 2.48-5.11c2.44-1.42 5.43-1.15 5.43-1.15"/><path d="M50.63 38.49c-1.56-.15-3.95.81-3.66 2.93s5.13 3.08 7.47 3.22s6.08.44 6-1.76c-.07-2.2-5.71-1.1-7.91-2.27s.37-1.9-1.9-2.12"/><path d="M55.4 54.77s2.99 1.3 9.21 1.3s9.38-2.13 9.38-2.13s-.01 7.04 2.92 14.14s5.05 10.54 5.05 10.54s1.91-.13 2.64.46s1.44 2.38 1.44 2.38c-.24.33-5.45 5.16-21.1 4.82c-16.69-.36-22.83-4.72-22.83-4.72s.98-1.63 2.1-2c1.35-.45 2.22-.33 2.22-.33s5.01-6.03 7.06-11.96c2.04-5.93 1.91-12.5 1.91-12.5"/><path d="M64.25 81.69c6.15 0 11.5-1.24 13.77-1.9s3.99-1.77 5.75-1.18c.99.33 1.37 1.08 1.37 1.08s-6.54 5.5-20.96 4.94c-15.37-.59-21.25-4.11-21.25-4.11s1-1.43 3.25-1.29c.6.04 1.16.21 4.6 1.01s7.46 1.45 13.47 1.45"/><path d="M42.18 84.92s10.13 4.01 22.07 4.17c15.97.21 22.25-4.9 22.25-4.9s3.75 3.44 5.28 5.05s3.47 4.62 3.47 4.62s-6.69 11.05-31.14 10.83c-24.46-.22-30.4-9.49-30.4-9.49s1.29-3.38 3.96-6.18c1.64-1.73 4.51-4.1 4.51-4.1"/><path d="M41.99 89.45c-1.82-.49-5.42 3.15-4.98 5.42c.22 1.16.87 2.45 4.39 3.73c3.22 1.17 8.2 1.11 8.2-.81c0-2.49-4.32-2.26-5.42-4.47c-.87-1.74-.29-3.35-2.19-3.87"/><path d="M33.98 103.69s-1.44.98-2.56 2.08c-1.41 1.39-1.94 2.34-1.94 2.34s3.23 11.62 34.27 11.87c30.39.25 36.11-12.33 36.11-12.33s-.99-1.43-2.03-2.47s-1.73-1.57-1.73-1.57s-8.81 9.95-32.56 9.69c-22.64-.23-29.56-9.61-29.56-9.61"/><path d="M32.42 106.89c-.83.93-.8 2.86 1.65 4.47c2.62 1.72 6.84 4.17 12.89 5.3c6.16 1.15 12.58.8 12.18-1.26c-.27-1.41-5.61.17-15.08-3.58c-5.56-2.2-7.28-3.41-8.41-4.21c-.73-.53-2.03-2.06-3.23-.72m7.17-10.61c1.93 0 1.93-3 0-3s-1.93 3 0 3"/></g><path fill="#27292c" d="M79.05 13.39L49.63 32.88s1 1.42 1.68 2.07c1.42 1.36 2.34 1.81 2.34 1.81l-.58 2l-7.33 4.25s-.26 3.36 3.48 5.3c3.1 1.61 6.19 1.62 6.19 1.62v4.83s3.08 6 9.34 6S74 53.93 74 53.93l.08-4.17s2.82-.28 5.51-1.85c2.04-1.2 2.76-3.16 2.78-4.83c.02-1.42-.11-1.7-.11-1.7l-8.52-4.45s3.79-2.3 5.83-7.5c3.84-9.75-.52-16.04-.52-16.04M63.32 76.52l-21.21 5.05s-.56.78-.55 1.62c.02 1.41.62 1.74.62 1.74L33.71 95.2s-.99 2.03-.94 4.6c.05 2.46 1.07 3.97 1.21 3.9l-2.75 3.67l-1.75.75s-.95 1.54-.83 3.42c.15 2.32 1.65 4.79 7.5 7.5c6.05 2.81 12.59 5.33 27.76 5.33s26.67-3 31.42-6.33s5.13-6.23 5.21-7.48a5.2 5.2 0 0 0-.55-2.69c-.04-.07-.13-.21-.13-.21l-3.75-4.05s.9-2.23.79-4.6c-.14-2.99-1.65-5.15-1.65-5.15l-8.84-7.67l.08-2s.15-.64-.14-1.71c-.25-.92-.45-1.43-.66-1.75c-.62-.95-1.38-.85-1.38-.85z"/><path fill="#333638" d="M49.6 32.88s-4.69-5.79-2.69-14.96S57.15 2.84 66.49 4.17s13.09 10.17 13.09 10.17s-.27 11.02-10.36 16.36s-19.62 2.18-19.62 2.18"/><path fill="#8c8c8b" d="M62.66 7.09c2.21 1.26 1.01 2.67-2.33 4.83c-3.1 2.01-6.83 7.92-7.84 9.42s-1.67 1.67-2.17 1.33s-2.08-1.17-.67-5.92s5.17-7.75 7-8.84c1.84-1.07 4.26-1.82 6.01-.82"/><path fill="#333638" d="M53.65 36.76s4.71 3.14 9.79 3.2c7.17.07 10.3-3.03 10.3-3.03s3.39-.35 5.81.91c2.12 1.1 2.71 3.56 2.71 3.56s-2.24 5.83-18.56 5.39c-16.33-.44-17.96-3.77-17.96-3.77s-.43-3.43 2.48-5.11c2.44-1.42 5.43-1.15 5.43-1.15"/><path fill="#5f5f60" d="M50.63 38.49c-1.56-.15-3.95.81-3.66 2.93s5.13 3.08 7.47 3.22s6.08.44 6-1.76c-.07-2.2-5.71-1.1-7.91-2.27s.37-1.9-1.9-2.12"/><path fill="#333638" d="M55.4 54.77s2.99 1.3 9.21 1.3s9.38-2.13 9.38-2.13s-.01 7.04 2.92 14.14s5.05 10.54 5.05 10.54s1.91-.13 2.64.46s1.44 2.38 1.44 2.38c-.24.33-5.45 5.16-21.1 4.82c-16.69-.36-22.83-4.72-22.83-4.72s.98-1.63 2.1-2c1.35-.45 2.22-.33 2.22-.33s5.01-6.03 7.06-11.96c2.04-5.93 1.91-12.5 1.91-12.5"/><path fill="#606060" d="M64.25 81.69c6.15 0 11.5-1.24 13.77-1.9s3.99-1.77 5.75-1.18c.99.33 1.37 1.08 1.37 1.08s-6.54 5.5-20.96 4.94c-15.37-.59-21.25-4.11-21.25-4.11s1-1.43 3.25-1.29c.6.04 1.16.21 4.6 1.01s7.46 1.45 13.47 1.45"/><path fill="#333638" d="M42.18 84.92s10.13 4.01 22.07 4.17c15.97.21 22.25-4.9 22.25-4.9s3.75 3.44 5.28 5.05s3.47 4.62 3.47 4.62s-6.69 11.05-31.14 10.83c-24.46-.22-30.4-9.49-30.4-9.49s1.29-3.38 3.96-6.18c1.64-1.73 4.51-4.1 4.51-4.1"/><path fill="#606060" d="M41.99 89.45c-1.82-.49-5.42 3.15-4.98 5.42c.22 1.16.87 2.45 4.39 3.73c3.22 1.17 8.2 1.11 8.2-.81c0-2.49-4.32-2.26-5.42-4.47c-.87-1.74-.29-3.35-2.19-3.87"/><path fill="#333638" d="M33.98 103.69s-1.44.98-2.56 2.08c-1.41 1.39-1.94 2.34-1.94 2.34s3.23 11.62 34.27 11.87c30.39.25 36.11-12.33 36.11-12.33s-.99-1.43-2.03-2.47s-1.73-1.57-1.73-1.57s-8.81 9.95-32.56 9.69c-22.64-.23-29.56-9.61-29.56-9.61"/><path fill="#606060" d="M32.42 106.89c-.83.93-.8 2.86 1.65 4.47c2.62 1.72 6.84 4.17 12.89 5.3c6.16 1.15 12.58.8 12.18-1.26c-.27-1.41-5.61.17-15.08-3.58c-5.56-2.2-7.28-3.41-8.41-4.21c-.73-.53-2.03-2.06-3.23-.72m7.17-10.61c1.93 0 1.93-3 0-3s-1.93 3 0 3"/></symbol>
+  <symbol id="WALL" viewBox="0 54 128 74"><path d="M3 56h122v72H3z" fill="#7a2a14"/><path fill="#e0e0e0" d="M119.56 124H8.45c-2.45 0-4.44-1.99-4.44-4.44V8.44C4.01 5.99 6 4 8.45 4h111.11c2.45 0 4.44 1.99 4.44 4.44v111.12c0 2.45-1.99 4.44-4.44 4.44"/><path fill="#751c00" d="M39.65 17.91H5.91a1.9 1.9 0 0 1-1.9-1.9V7.28c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9V16c0 1.05-.85 1.91-1.9 1.91m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9V7.28c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9V16a1.923 1.923 0 0 1-1.91 1.91m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9V7.28c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9V16c0 1.05-.85 1.91-1.9 1.91M39.65 53.27H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9M39.65 88.64H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.92 1.92 0 0 1-1.91 1.9m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9M39.65 124H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m41.23 0H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9M19.52 23.06H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91m40.9 12.53H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.53a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V23.06zM19.52 58.43H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91m40.9 12.52H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.52a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V58.43zM19.52 93.79H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9V95.7c0-1.06-.85-1.91-1.9-1.91m40.9 12.53H26.69a1.9 1.9 0 0 1-1.9-1.9V95.7c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9V95.7c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.53a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V93.79z"/><path fill="#e04e2c" d="M39.65 16.53H5.91a1.9 1.9 0 0 1-1.9-1.9V5.9c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.05-.85 1.91-1.9 1.91"/><path fill="#bf360c" d="M80.87 16.53H47.14a1.9 1.9 0 0 1-1.9-1.9V5.9c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.923 1.923 0 0 1-1.91 1.91"/><path fill="#e04e2c" d="M122.1 16.53H88.36a1.9 1.9 0 0 1-1.9-1.9V5.9c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.05-.85 1.91-1.9 1.91M39.65 51.89H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#bf360c" d="M122.1 51.89H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9"/><path fill="#e04e2c" d="M39.65 87.26H5.91a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9"/><path fill="#bf360c" d="M80.87 87.26H47.14a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.92 1.92 0 0 1-1.91 1.9"/><path fill="#e04e2c" d="M122.1 87.26H88.36a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c0 1.04-.85 1.9-1.9 1.9m-82.45 35.36H5.91a1.9 1.9 0 0 1-1.9-1.9V112c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9m41.22 0H47.14a1.9 1.9 0 0 1-1.9-1.9V112c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#bf360c" d="M122.1 122.62H88.36a1.9 1.9 0 0 1-1.9-1.9V112c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72a1.9 1.9 0 0 1-1.9 1.9M19.52 21.68H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91"/><path fill="#e04e2c" d="M60.42 34.21H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#ff7043" d="M101.32 34.21H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#e04e2c" d="M108.49 21.68a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V21.68zM19.52 57.05H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91"/><path fill="#ff7043" d="M60.42 69.57H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#e04e2c" d="M101.32 69.57H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m7.17-12.52a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V57.05z"/><path fill="#bf360c" d="M19.52 92.41H4v12.53h15.52a1.9 1.9 0 0 0 1.9-1.9v-8.72c0-1.06-.85-1.91-1.9-1.91"/><path fill="#e04e2c" d="M60.42 104.94H26.69a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9m40.9 0H67.59a1.9 1.9 0 0 1-1.9-1.9v-8.72c0-1.05.85-1.9 1.9-1.9h33.74c1.05 0 1.9.85 1.9 1.9v8.72c-.01 1.05-.86 1.9-1.91 1.9"/><path fill="#ff7043" d="M108.49 92.41a1.9 1.9 0 0 0-1.9 1.9v8.72c0 1.05.85 1.9 1.9 1.9H124V92.41z"/></symbol>
+  <symbol id="hand" viewBox="0 0 20 20"><rect x="7" y="3" width="10" height="14" rx="2" fill="#8d8571"/><rect x="3" y="3" width="10" height="14" rx="2" fill="#1b2a31" stroke="#fbf8ef"/></symbol>
+  <symbol id="knight" viewBox="0 0 20 20"><path d="M4 3h12v7q0 5-6 8-6-3-6-8z" fill="#1b2a31"/><path d="M10 5v10M6.5 8.500h7" stroke="#fbf8ef" stroke-width="2"/></symbol>
+  <symbol id="road" viewBox="0 0 20 20"><path d="M3 18 8 2h4l5 16z" fill="#1b2a31"/><path d="M10 4v2.500M10 9v3M10 14.500V18" stroke="#fbf8ef" stroke-width="1.8"/></symbol>
+</defs></svg>
+<div class="waves"></div>
+<main>
+  <canvas id="water" aria-hidden="true"></canvas>
+  <div class="stage">
+    <header><div class="dice" id="dice" aria-hidden="true"></div><div id="news">Waiting for the game…</div><div id="turn"></div><button id="open-stats" hidden>Statistics</button></header>
+    <div class="board">
+      <div id="boat" aria-hidden="true"><svg><use href="#BOAT"/></svg></div>
+      <div class="table"><div id="players"></div><div class="map"><div class="tilt" id="tilt">
+      <svg id="land" role="img" aria-label="The board"></svg>
+      <svg id="life" aria-hidden="true"></svg>
+      <div class="cloud"></div><div class="cloud"></div>
+      <svg id="tokens" aria-hidden="true"></svg>
+      <svg id="glow" aria-hidden="true"></svg>
+      <svg id="pieces" aria-hidden="true"></svg>
+      </div></div></div>
+      <div class="camera panel" title="Hold the wheel of the mouse and move it to tilt and turn. The wheel zooms, dragging moves, a double click goes back.">
+        <button id="deep" aria-pressed="false" aria-label="Three dimensions">3D</button>
+        <button id="closer" aria-label="Closer">+</button>
+        <button id="farther" aria-label="Farther">−</button>
+      </div>
+      <div id="end" class="panel" hidden><strong></strong><p></p><button class="main" id="see-stats">See the statistics</button> <button id="again">Watch it again</button></div>
+    </div>
+    <section class="controls panel">
+      <div class="buttons">
+        <button id="play" class="main">Pause</button>
+        <button id="back" aria-label="One step back">−1</button>
+        <button id="next" aria-label="One step forward">+1</button>
+        <button id="trade">Next trade</button>
+      </div>
+      <div class="time"><svg id="chart" viewBox="0 0 1000 54" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <input id="seek" type="range" min="0" max="0" value="0" aria-label="Moment of the game"></div>
+      <select id="speed" aria-label="Speed">
+        <option value="1500">Slow</option><option value="700" selected>Normal</option>
+        <option value="200">Fast</option><option value="30">Very fast</option>
+      </select>
+    </section>
+  </div>
+  <aside>
+    <section class="grow mind panel"><h2>How they reasoned</h2><div id="mind" class="scroll"></div></section>
+    <section class="grow panel"><h2>What they did and said</h2><div id="log" class="scroll"></div></section>
+  </aside>
+</main>
+<dialog id="stats" aria-labelledby="stats-title">
+  <div class="head"><h1 id="stats-title"></h1><p></p>
+    <button id="save-game" class="main" title="The whole game and its tables, in JSON. Open it again with: spade-catan view FILE">Save the game</button>
+    <button id="save-tables" title="Every table in one CSV file each">Save the tables</button>
+    <button id="close-stats">Close</button></div>
+  <div class="sheet" id="sheet"></div>
+</dialog>
+<div id="air" aria-hidden="true"></div>
+<script>
+const SAVED = /*GAME*/ null;
+const LAND = { WOOD: "#4f8f56", BRICK: "#d07a50", SHEEP: "#a5d068", WHEAT: "#f2cb4e", ORE: "#a4b0b9", DESERT: "#e6d29c" };
+const RESOURCES = ["WOOD", "BRICK", "SHEEP", "WHEAT", "ORE"];
+const $ = id => document.getElementById(id);
+const game = { layout: null, frames: [], result: null, styles: {} };
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let at = -1, playing = true, timer = null;
+
+// ----- small helpers -----
+function svg(tag, attributes, parent, text) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attributes) element.setAttribute(k, attributes[k]);
+  if (text !== undefined) element.textContent = text;
+  parent?.append(element);
+  return element;
+}
+function html(tag, className, parent, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  parent?.append(element);
+  return element;
+}
+function icon(name, parent) { const s = svg("svg", {}, parent); svg("use", { href: "#" + name }, s); return s; }
+function dot(color, parent) { html("span", "dot", parent).style.background = `var(--${color})`; }
+const cap = word => word[0] + word.slice(1).toLowerCase();
+const plain = name => name.toLowerCase().replaceAll("_", " ");
+const hexagon = (x, y, r) => [-90, -30, 30, 90, 150, 210].map(a =>
+  `${x + r * Math.cos(a * Math.PI / 180)},${y + r * Math.sin(a * Math.PI / 180)}`).join(" ");
+const amounts = cards => cards.map((n, i) => n && `${n} ${plain(RESOURCES[i])}`).filter(Boolean).join(" and ");
+
+function say([color, kind, value]) {
+  const who = cap(color);
+  switch (kind) {
+    case "ROLL": return `${who} rolls ${value[0] + value[1]}`;
+    case "BUILD_SETTLEMENT": return `${who} builds a settlement`;
+    case "BUILD_CITY": return `${who} builds a city`;
+    case "BUILD_ROAD": return `${who} builds a road`;
+    case "BUY_DEVELOPMENT_CARD": return `${who} buys a development card`;
+    case "PLAY_KNIGHT_CARD": return `${who} plays a knight`;
+    case "PLAY_MONOPOLY": return `${who} takes all the ${plain(value)}`;
+    case "PLAY_YEAR_OF_PLENTY": return `${who} takes ${value.map(plain).join(" and ")} from the bank`;
+    case "PLAY_ROAD_BUILDING": return `${who} gets two free roads`;
+    case "MOVE_ROBBER": return value[1] ? `${who} robs ${cap(value[1])}` : `${who} moves the robber`;
+    case "DISCARD_RESOURCE": return `${who} discards a card`;
+    case "MARITIME_TRADE": {
+      const paid = value.slice(0, 4).filter(Boolean);
+      return `${who} pays ${paid.length} ${plain(paid[0])} to the bank for ${plain(value[4])}`;
+    }
+    case "CONFIRM_TRADE": return `${who} trades ${amounts(value.slice(0, 5))} for ${amounts(value.slice(5, 10))} with ${cap(value[10])}`;
+    case "END_TURN": return `${who} ends the turn`;
+    default: return `${who}: ${plain(kind)}`;
+  }
+}
+
+// ----- the island: drawn once, in its own layer -----
+// what stands on each tile, from back to front: x, y, size
+const SCENES = {
+  WOOD: [[0, -.62, .46], [-.4, -.42, .52], [.4, -.42, .5], [-.6, .02, .46], [.6, .04, .5], [-.4, .43, .54], [.38, .44, .5], [0, .62, .46]],
+  SHEEP: [[-.02, -.6, .38], [.47, -.33, .4], [-.5, -.22, .42], [.5, .3, .44], [-.36, .5, .46]],
+  WHEAT: [[0, -.62, .42], [-.42, -.4, .46], [.42, -.4, .46], [-.6, .03, .44], [.6, .03, .44], [-.38, .45, .48], [.38, .45, .48], [0, .62, .42]],
+  BRICK: [[-.02, -.58, .46], [-.5, -.27, .46], [.5, -.27, .46], [-.47, .3, .48], [.47, .3, .48], [0, .6, .48]],
+  ORE: [[.05, -.6, .4], [-.46, -.3, .5], [.5, -.26, .42], [.44, .4, .54], [-.42, .42, .44]],
+  DESERT: [[-.36, -.24, .5], [.1, .5, .42]],
+};
+const life = [];   // what can move on the island: { kind, x, y, element }
+const standing = [];   // what stands up when the board lies down: { place, x, y }
+let view, robber, ring;
+
+// A group whose origin is a point of the board, and that looks at the camera
+function stand(x, y, parent) {
+  const place = svg("g", { transform: `translate(${x} ${y})` }, parent);
+  const up = svg("g", {}, place);
+  standing.push({ place, up, x, y });
+  return up;
+}
+const pieces = new Map();   // key -> element
+
+function drawLand() {
+  const { tiles, ports, nodes } = game.layout, land = $("land");
+  const all = [...tiles, ...ports], xs = all.map(p => p.x), ys = all.map(p => p.y);
+  view = [Math.min(...xs) - .55, Math.min(...ys) - .55, 0, 0];
+  view[2] = Math.max(...xs) + .55 - view[0]; view[3] = Math.max(...ys) + .55 - view[1];
+  for (const id of ["land", "life", "tokens", "glow", "pieces"]) $(id).setAttribute("viewBox", view.join(" "));
+  for (const t of tiles) svg("polygon", { class: "shallow", points: hexagon(t.x, t.y, 1.32), fill: "var(--shallow)", stroke: "var(--shallow)", "stroke-width": .22, "stroke-linejoin": "round" }, land);
+  for (const p of ports) for (const n of p.nodes)
+    svg("line", { x1: p.x, y1: p.y, x2: nodes[n][0], y2: nodes[n][1], stroke: "#7a5730", "stroke-width": .1, "stroke-dasharray": ".09 .05" }, land);
+  for (const t of tiles) svg("polygon", { class: "rim", points: hexagon(t.x, t.y + .07, 1.1), fill: "#a98b52", stroke: "#a98b52", "stroke-width": .08, "stroke-linejoin": "round" }, land);
+  for (let i = 5; i; i--) {   // the cliff, in slices that hang from the island when it lies down
+    const slice = svg("g", { class: "cliff" }, land), color = i < 3 ? "#c9ae72" : "#a98b52";
+    for (const t of tiles) svg("polygon", { points: hexagon(t.x, t.y, 1.09), fill: color, stroke: color, "stroke-width": .08, "stroke-linejoin": "round" }, slice);
+  }
+  for (const t of tiles) svg("polygon", { points: hexagon(t.x, t.y, 1.09), fill: "#f0e0b0", stroke: "#f0e0b0", "stroke-width": .08, "stroke-linejoin": "round" }, land);
+  for (const p of ports) {
+    const sign = stand(p.x, p.y, $("tokens"));
+    svg("circle", { r: .4, fill: "var(--paper)", stroke: "#7a5730", "stroke-width": .05 }, sign);
+    if (p.resource) svg("use", { href: "#" + p.resource, x: -.17, y: -.31, width: .34, height: .34 }, sign);
+    svg("text", { y: p.resource ? .26 : .1, "font-size": p.resource ? .23 : .28, fill: "var(--ink)" }, sign, p.resource ? "2:1" : "3:1");
+  }
+  for (const t of tiles) {
+    const kind = t.resource || "DESERT", g = svg("g", { transform: `translate(${t.x} ${t.y})` }, land);
+    svg("title", {}, g, kind === "DESERT" ? "desert" : `${plain(kind)}, ${t.number}`);
+    svg("polygon", { points: hexagon(0, 0, .93), fill: LAND[kind], stroke: LAND[kind], "stroke-width": .06, "stroke-linejoin": "round" }, g);
+    for (const [x, y, size] of SCENES[kind]) {
+      const foot = size * (kind === "BRICK" ? .27 : .44);
+      svg("ellipse", { cx: x, cy: y + foot, rx: size * .42, ry: size * .1, fill: "#1b2a31", opacity: .16 }, g);
+      const element = svg("g", { class: "alive" }, stand(t.x + x, t.y + y + foot, $("life")));
+      svg("use", { href: kind === "BRICK" ? "#WALL" : "#" + kind, x: -size / 2, y: -size / 2 - foot, width: size, height: size }, element);
+      life.push({ kind, x: t.x + x, y: t.y + y, element });
+    }
+    if (!t.number) continue;
+    const ink = t.number === 6 || t.number === 8 ? "#b8271c" : "#1b2a31", pips = 6 - Math.abs(7 - t.number);
+    const token = stand(t.x, t.y, $("tokens"));
+    svg("circle", { cy: .04, r: .33, fill: "#b79d66" }, token); svg("circle", { r: .33, fill: "#fffaf0" }, token);
+    svg("text", { y: .07, "font-size": .34, fill: ink }, token, t.number);
+    for (let i = 0; i < pips; i++) svg("circle", { cx: (i - (pips - 1) / 2) * .085, cy: .19, r: .029, fill: ink }, token);
+  }
+  // whom each tile feeds: the corners at distance 1
+  for (const t of tiles) t.nodes = Object.keys(nodes).filter(n => Math.abs(Math.hypot(nodes[n][0] - t.x, nodes[n][1] - t.y) - 1) < .01).map(Number);
+  ring = svg("circle", { r: .42, fill: "none", stroke: "#fff", "stroke-width": .07, opacity: 0 }, $("pieces"));
+  svg("g", { id: "roads" }, $("pieces")); svg("g", { id: "houses" }, $("pieces"));
+  robber = svg("g", { id: "robber" }, $("pieces"));
+  svg("ellipse", { cy: .3, rx: .22, ry: .07, fill: "#14202a", opacity: .35 }, robber);
+  svg("use", { href: "#ROBBER", x: -.35, y: -.67, width: .7, height: .7 }, robber.up = svg("g", {}, svg("g", { transform: "translate(0 .3)" }, robber)));
+  startLife();
+}
+
+// ----- the camera -----
+const REST = { tilt: 0, turn: 0, zoom: 1, x: 0, y: 0 }, camera = { ...REST }, wanted = { ...REST };
+const radians = degrees => degrees * Math.PI / 180;
+const CLIFF = .17;
+let sorted = 0, moving = 0, fine = 1, skipped = false, drawSea = () => {}, harbour = null;
+const depth = ({ x, y }) => x * Math.sin(radians(camera.turn)) + y * Math.cos(radians(camera.turn));
+const flat = () => !camera.tilt && !camera.turn && camera.zoom === 1 && !camera.x && !camera.y;
+const lens = () => `translate(${camera.x}px, ${camera.y}px) perspective(1400px) scale(${camera.zoom}) rotateX(${camera.tilt}deg) rotateZ(${camera.turn}deg)`;
+
+// From the units of the board to the window: of the sea, or of the island above it
+function toWindow(high = false) {
+  const r = document.querySelector(".map").getBoundingClientRect(), scale = Math.min(r.width / view[2], r.height / view[3]);
+  const rise = high ? 0 : -CLIFF * scale * Math.sin(radians(camera.tilt));
+  return new DOMMatrix().translate(r.left + r.width / 2, r.top + r.height / 2).multiply(new DOMMatrix(lens())).translate(0, 0, rise)
+    .scale(scale).translate(-view[0] - view[2] / 2, -view[1] - view[3] / 2);
+}
+function project(matrix, x, y) {
+  const p = matrix.transformPoint({ x, y });
+  return [p.x / p.w, p.y / p.w, 1 / p.w];
+}
+// Undoes the perspective around the foot of each thing: it looks upright, and as big as it is near
+function straighten(things) {
+  if (!camera.tilt && !camera.turn) { for (const { up } of things) up.removeAttribute("transform"); return; }
+  const m = toWindow(true), size = camera.zoom * Math.min(document.querySelector(".map").clientWidth / view[2], document.querySelector(".map").clientHeight / view[3]);
+  for (const { up, x, y } of things) {
+    if (x === undefined) continue;
+    const w = m.m14 * x + m.m24 * y + m.m44, X = (m.m11 * x + m.m21 * y + m.m41) / w, Y = (m.m12 * x + m.m22 * y + m.m42) / w;
+    const a = m.m11 - X * m.m14, b = m.m21 - X * m.m24, c = m.m12 - Y * m.m14, d = m.m22 - Y * m.m24, k = size / (a * d - b * c);
+    up.setAttribute("transform", `matrix(${d * k} ${-c * k} ${-b * k} ${a * k} 0 0)`);
+  }
+}
+function aim() {   // puts everything where the camera sees it
+  const box = $("tilt");
+  box.classList.toggle("deep", camera.tilt > 0);
+  // more pixels when it is close and still: a tilted layer is drawn once, and then stretched
+  if (!moving) fine = camera.zoom > 1.2 && devicePixelRatio < 1.5 ? 2 : 1;
+  box.style.inset = fine > 1 ? "-50%" : "";
+  box.style.transform = flat() ? "" : `${lens()} scale(${1 / fine})`;
+  const drop = CLIFF * Math.sin(radians(camera.tilt)) * Math.tan(radians(camera.tilt)) / 5, turn = radians(camera.turn);
+  document.querySelectorAll(".cliff").forEach((slice, i) => slice.setAttribute("transform", `translate(${drop * (5 - i) * Math.sin(turn)} ${drop * (5 - i) * Math.cos(turn)})`));
+  if (moving && (skipped = !skipped)) { sail(); drawSea(); return; }   // redrawing the island is the slow part: every other time
+  straighten([...standing, ...$("houses").children, robber]);
+  if (Math.abs(camera.turn - sorted) > 12 || (moving === 0 && camera.turn !== sorted)) {   // what is behind, first
+    sorted = camera.turn;
+    for (const { place } of standing.sort((a, b) => depth(a) - depth(b))) place.parentNode.append(place);
+    $("houses").append(...[...$("houses").children].sort((a, b) => depth(a) - depth(b)));
+  }
+  sail(); drawSea();
+}
+function sail() {   // the boat floats at a point of the sea
+  const boat = $("boat");
+  if (flat()) { boat.style.cssText = ""; harbour = null; return; }
+  const board = boat.parentNode.getBoundingClientRect();
+  if (!harbour) {   // where it was with the board flat
+    const r = document.querySelector(".map").getBoundingClientRect(), scale = Math.min(r.width / view[2], r.height / view[3]);
+    harbour = [(board.left + board.width * .05 + 23 - r.left - r.width / 2) / scale + view[0] + view[2] / 2, (board.top + board.height * .43 + 40 - r.top - r.height / 2) / scale + view[1] + view[3] / 2];
+  }
+  const [x, y, near] = project(toWindow(), ...harbour);
+  boat.style.cssText = `left: ${x - board.left - 23}px; top: ${y - board.top - 40}px; scale: ${near * camera.zoom}; transform-origin: 50% 87%`;
+}
+function look(change) {
+  Object.assign(wanted, change);
+  wanted.tilt = Math.max(0, Math.min(62, wanted.tilt)); wanted.zoom = Math.max(.6, Math.min(3, wanted.zoom));
+  $("deep").setAttribute("aria-pressed", wanted.tilt > 0);
+  if (!moving) moving = requestAnimationFrame(now => travel(now, now - 16));
+}
+function travel(now, before) {   // smoothly, to where it is wanted
+  const part = calm.matches ? 1 : 1 - Math.exp(-(now - before) / 70);
+  let far = false;
+  for (const k in wanted) {
+    const left = wanted[k] - camera[k];
+    if (Math.abs(left) > (k === "zoom" ? .002 : .08)) { camera[k] += left * part; far = far || part < 1; } else camera[k] = wanted[k];
+  }
+  moving = far ? requestAnimationFrame(next => travel(next, now)) : 0;
+  aim();
+}
+function rest() {
+  camera.turn = ((camera.turn + 180) % 360 + 360) % 360 - 180;   // by the short way
+  look(REST);
+}
+{
+  const board = document.querySelector(".board");
+  let held = null;
+  const mine = event => !event.target.closest(".seat, .camera, #end");
+  board.addEventListener("mousedown", event => { if (event.button === 1 && mine(event)) event.preventDefault(); });   // no autoscroll
+  board.addEventListener("contextmenu", event => { if (mine(event)) event.preventDefault(); });
+  board.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch" || !mine(event)) return;
+    held = { x: event.clientX, y: event.clientY, turns: event.button !== 0 || event.ctrlKey || event.shiftKey, ...{ from: { ...wanted } } };
+    board.setPointerCapture(event.pointerId); board.classList.add("held");
+  });
+  board.addEventListener("pointermove", event => {
+    if (!held) return;
+    const dx = event.clientX - held.x, dy = event.clientY - held.y, { from } = held;
+    look(held.turns ? { turn: from.turn - dx * .35, tilt: from.tilt - dy * .3 } : { x: from.x + dx, y: from.y + dy });
+  });
+  const release = () => {
+    if (held?.turns && wanted.tilt < 4) look({ tilt: 0 });
+    held = null; board.classList.remove("held");
+  };
+  board.addEventListener("pointerup", release); board.addEventListener("pointercancel", release);
+  board.addEventListener("dblclick", event => { if (mine(event)) rest(); });
+  board.addEventListener("wheel", event => {
+    if (!mine(event) || (document.documentElement.scrollHeight > innerHeight + 1 && !event.ctrlKey)) return;   // the page scrolls
+    event.preventDefault();
+    const r = document.querySelector(".map").getBoundingClientRect(), zoom = Math.max(.6, Math.min(3, wanted.zoom * Math.exp(-event.deltaY * (event.deltaMode ? .05 : .0014)))), grows = zoom / wanted.zoom;
+    const x = event.clientX - r.left - r.width / 2, y = event.clientY - r.top - r.height / 2;   // towards the mouse
+    look({ zoom, x: x - (x - wanted.x) * grows, y: y - (y - wanted.y) * grows });
+  }, { passive: false });
+  $("deep").onclick = () => wanted.tilt ? rest() : look({ tilt: 52, turn: -18 });
+  $("closer").onclick = () => look({ zoom: wanted.zoom * 1.3, x: wanted.x * 1.3, y: wanted.y * 1.3 });
+  $("farther").onclick = () => look({ zoom: wanted.zoom / 1.3, x: wanted.x / 1.3, y: wanted.y / 1.3 });
+}
+
+// ----- small signs of life -----
+function hop() {
+  const sheep = life.filter(l => l.kind === "SHEEP"), one = sheep[Math.floor(Math.random() * sheep.length)];
+  one?.element.animate(Math.random() < .5
+    ? [{ transform: "none" }, { transform: "translateY(-.09px) rotate(-5deg)" }, { transform: "none" }, { transform: "translateY(-.05px) rotate(4deg)" }, { transform: "none" }]
+    : [{ transform: "none" }, { transform: "rotate(-9deg)", offset: .3 }, { transform: "rotate(-9deg)", offset: .7 }, { transform: "none" }],
+    { duration: 850, easing: "ease-in-out" });
+}
+function breeze() {   // it crosses the island from the left
+  for (const { kind, x, y, element } of life) {
+    if (kind !== "WHEAT" && kind !== "WOOD") continue;
+    const bend = kind === "WHEAT" ? 9 : 3.5;
+    element.animate([{ transform: "none" }, { transform: `skewX(${-bend}deg)` }, { transform: `skewX(${bend * .4}deg)` }, { transform: "none" }],
+      { duration: 1500, delay: (x - view[0]) * 170 + (y - view[1]) * 60, easing: "ease-in-out" });
+  }
+}
+let quality = 0;   // what was given up to keep the speed: 1, detail and life on the island; 2, all that moves
+const awake = () => !document.hidden && !quality;
+function startLife() {
+  sea();
+  if (calm.matches) return;
+  setInterval(() => { if (awake()) hop(); }, 1900);
+  setInterval(() => { if (awake()) breeze(); }, 11000);
+}
+
+// ----- the sea: a shader, at half the resolution and 30 frames per second -----
+const SEA = `precision highp float;
+uniform vec2 size; uniform mat3 back; uniform float time; uniform vec2 tiles[TILES];
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+  vec3 seen = back * vec3(gl_FragCoord.x, size.y - gl_FragCoord.y, 1.);
+  float near = max(seen.z, .02);   // 1 in the plane of the screen, 0 in the horizon
+  vec2 p = seen.xy / near;   // 1 is the side of a tile
+  float coast = 99.;
+  for (int i = 0; i < TILES; i++) { vec2 q = abs(p - tiles[i]); coast = min(coast, max(q.x, q.x * .5 + q.y * .866) - .95); }
+  float swell = noise(p * .55 + vec2(time * .07, -time * .05));
+  vec2 bent = p * 2.1 + 1.3 * vec2(noise(p * 1.1 + time * .16), noise(p * 1.1 + 7. - time * .13));
+  float light = pow(1. - abs(noise(bent + time * .1) * 2. - 1.), 9.);           // threads of light
+  vec3 color = mix(vec3(.155, .455, .545), vec3(.215, .54, .625), swell);
+  float shore = exp(-max(coast, 0.) * 2.6);
+  color = mix(color, vec3(.43, .74, .77), shore * .8);
+  color += light * (.055 + .07 * shore);
+  // the waves that arrive at the beach, and vanish out at sea
+  float edge = coast + .16 * noise(p * 2.3 + time * .12), wave = fract(edge * 1.9 + time * .13);
+  float foam = smoothstep(.86, .97, wave) * smoothstep(1., .985, wave) * smoothstep(.85, .1, edge);
+  foam += .7 * smoothstep(.1 + .035 * sin(time * .8 + p.x * 2. + p.y), .02, edge - .06);
+  gl_FragColor = vec4(mix(color, vec3(.93, .98, .97), clamp(foam, 0., 1.) * .62), 1.);
+  gl_FragColor.rgb = mix(vec3(.56, .77, .82), gl_FragColor.rgb, smoothstep(.1, .62, near));   // haze
+}`;
+function sea() {
+  const canvas = $("water"), gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, powerPreference: "low-power" });
+  if (!gl) return;   // the drawn waves stay
+  const program = gl.createProgram(), count = game.layout.tiles.length;
+  for (const [kind, source] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, SEA.replaceAll("TILES", count)]]) {
+    const shader = gl.createShader(kind); gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return console.warn("No sea:", gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, "p"); gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
+  const at = name => gl.getUniformLocation(program, name), time = at("time");
+  gl.uniform2fv(at("tiles"), game.layout.tiles.flatMap(t => [t.x, t.y]));
+  let shown = 0;
+  const draw = now => { shown = now; gl.uniform1f(time, now / 1000 % 3600); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  const back = at("back"), size = at("size");
+  drawSea = () => {
+    const box = canvas.getBoundingClientRect(), detail = canvas.width / box.width;
+    const m = new DOMMatrix().scale(detail).translate(-box.left, -box.top).multiply(toWindow());
+    const [a, b, c, d, e, f, g, h, i] = [m.m11, m.m21, m.m41, m.m12, m.m22, m.m42, m.m14, m.m24, m.m44];   // the plane z = 0
+    const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, all = a * A + b * B + c * C;
+    gl.uniformMatrix3fv(back, false, [A, B, C, c * h - b * i, a * i - c * g, b * g - a * h, b * f - c * e, c * d - a * f, a * e - b * d].map(n => n / all));
+    draw(shown);
+  };
+  const fit = () => {
+    const box = canvas.getBoundingClientRect(), detail = quality ? .3 : .5;
+    canvas.width = box.width * detail; canvas.height = box.height * detail;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(size, canvas.width, canvas.height);
+    harbour = null; aim();
+  };
+  new ResizeObserver(fit).observe(canvas); new ResizeObserver(fit).observe(document.querySelector(".map"));
+  document.body.classList.add("lively"); fit();
+  canvas.addEventListener("webglcontextlost", () => { quality = 2; document.body.classList.remove("lively"); canvas.style.display = "none"; });
+  if (calm.matches) return;   // a still sea
+  let last = 0, since = 0, frames = 0, slow = 0;
+  requestAnimationFrame(function step(now) {
+    const took = now - last; last = now;
+    if (took > 500 || moving) { since = now; frames = slow = 0; }   // hidden, or the camera moves
+    frames++; if (took > 26) slow++;
+    if (now - since > 1500) {   // the game goes first
+      if (slow > frames * .35) { quality++; fit(); }
+      since = now; frames = slow = 0;
+    }
+    if (quality > 1) return document.body.classList.add("still");
+    if (now - shown > 30) draw(now);
+    requestAnimationFrame(step);
+  });
+}
+
+// ----- the pieces: only what changes is touched -----
+function house(node, owner, type) {
+  const [x, y] = game.layout.nodes[node], size = type === "CITY" ? .72 : .52;
+  const foot = size * .32, g = svg("g", { class: "piece " + owner, transform: `translate(${x} ${y + foot})` });
+  g.x = x; g.y = y + foot; g.up = svg("g", {}, g);
+  if (camera.tilt || camera.turn) straighten([g]);
+  $("houses").insertBefore(g, [...$("houses").children].find(other => depth(other) > depth(g)) || null);
+  const inner = svg("g", { class: "pop", color: `var(--${owner})` }, g.up);
+  svg("use", { href: "#" + type, x: -size / 2, y: -size * .6 - foot, width: size, height: size, overflow: "visible" }, inner);
+  return g;
+}
+function road(a, b, owner) {
+  const [x1, y1] = game.layout.nodes[a], [x2, y2] = game.layout.nodes[b], cut = (p, q) => p + (q - p) * .2;
+  const d = `M${cut(x1, x2)} ${cut(y1, y2)}L${cut(x2, x1)} ${cut(y2, y1)}`;
+  const g = svg("g", { class: "piece " + owner, fill: "none", "stroke-linecap": "round" }, $("roads"));
+  svg("path", { d, stroke: "#1b2a31", "stroke-width": .2 }, g);
+  svg("path", { d, stroke: `var(--${owner})`, "stroke-width": .13 }, g);
+  return g;
+}
+function drawPieces(frame, ms) {
+  const wanted = new Set();
+  const put = (key, make, animate) => {
+    wanted.add(key);
+    if (pieces.has(key)) return;
+    const element = make();
+    pieces.set(key, element);
+    if (ms) animate(element);
+  };
+  for (const [[a, b], owner] of frame.roads)
+    put(`r${a}-${b}`, () => road(a, b, owner), g => g.animate([{ opacity: 0, transform: "translateY(-.35px)" }, { opacity: 1, transform: "none" }], { duration: ms * .6, easing: "cubic-bezier(.3,1.5,.6,1)" }));
+  for (const [node, owner, type] of frame.buildings)
+    put(`${type}${node}`, () => house(node, owner, type), g => {
+      g.querySelector(".pop").animate([{ transform: "translateY(-.7px) scale(.6)", opacity: 0 }, { transform: "scale(1.18,.86)", opacity: 1, offset: .65 }, { transform: "none" }], { duration: ms * .8, easing: "ease-out" });
+      const [x, y] = game.layout.nodes[node];
+      ring.setAttribute("cx", x); ring.setAttribute("cy", y);
+      ring.animate([{ opacity: 1, strokeWidth: .12 }, { opacity: 0, strokeWidth: .01 }], { duration: ms * 1.3, delay: ms * .4 });
+    });
+  for (const [key, element] of pieces) if (!wanted.has(key)) { element.remove(); pieces.delete(key); }
+  const home = game.layout.tiles.find(t => t.coordinate.join() === frame.robber.join());
+  robber.style.transitionDuration = `${ms * .8}ms`;
+  robber.style.transform = `translate(${home.x + .52}px, ${home.y + .1}px)`;
+  robber.x = home.x + .52; robber.y = home.y + .4;
+  if (camera.tilt || camera.turn) straighten([robber]);
+}
+
+// ----- dice -----
+const FACES = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+let rolled = "";
+function drawDice(index, ms) {
+  let i = index;
+  while (i >= 0 && game.frames[i].action[1] !== "ROLL") i--;
+  const value = i < 0 ? null : game.frames[i].action[2], key = String(value);
+  if (key !== rolled) {
+    rolled = key; $("dice").replaceChildren();
+    (value || []).forEach((n, die) => {
+      const face = svg("svg", { viewBox: "0 0 44 44" }, $("dice"));
+      svg("rect", { x: 1, y: 1, width: 42, height: 42, rx: 9, fill: die ? "#f2c230" : "#fffaf0" }, face);
+      for (const spot of FACES[n]) svg("circle", { cx: 11 + 11 * (spot % 3), cy: 11 + 11 * Math.floor(spot / 3), r: 3.9, fill: "#1b2a31" }, face);
+    });
+  }
+  if (ms && i === index) [...$("dice").children].forEach((face, die) => face.animate(
+    [{ transform: `translateY(-22px) rotate(${die ? 260 : -230}deg)` }, { transform: "translateY(3px) rotate(8deg)", offset: .7 }, { transform: "none" }],
+    { duration: ms * .75, easing: "ease-out" }));
+}
+
+// ----- players -----
+const seats = {};
+const DEVELOPMENT = { KNIGHT: "knight", VICTORY_POINT: "victory point", ROAD_BUILDING: "road building", MONOPOLY: "monopoly", YEAR_OF_PLENTY: "year of plenty" };
+const bump = (element, ms, by = 1.35) => element.animate([{ transform: "scale(1)" }, { transform: `scale(${by})` }, { transform: "scale(1)" }], { duration: ms * .6, delay: ms * .5, easing: "ease-out" });
+
+function takeSeat(color) {   // in the order of play, clockwise
+  const row = html("section", `seat panel ${color}`, $("players")), top = html("div", "top", row);
+  row.style.setProperty("--own", `var(--${color})`);
+  const seat = seats[color] = { row, points: html("div", "points", top), name: html("div", "name", top, cap(color)), slots: {}, stats: {}, devs: "" };
+  seat.style = html("small", "", seat.name);
+  seat.bar = html("i", "", html("div", "bar", row));
+  seat.hand = html("div", "hand", row);
+  const extra = html("div", "extra", row);
+  seat.dev = html("div", "devs", extra);
+  for (const [key, image, title] of [["knights", "knight", "Knights played"], ["road", "road", "Longest road"]]) {
+    const box = html("span", "stat", extra); box.title = title; icon(image, box);
+    seat.stats[key] = { box, number: html("span", "", box) };
+  }
+  seat.speech = html("div", "speech", row);
+  row.onmouseenter = () => { $("pieces").dataset.only = color; };
+  row.onmouseleave = () => { delete $("pieces").dataset.only; };
+  return seat;
+}
+function slot(seat, key, image, title) {
+  const box = html("div", "slot", seat.hand);
+  box.title = title; box.style.background = LAND[key] || "var(--ink)"; icon(image, box);
+  return seat.slots[key] = { box, number: html("b", "", box), shown: null };
+}
+function drawPlayers(frame, ms) {
+  for (const [color, p] of Object.entries(frame.players)) {
+    const seat = seats[color] || takeSeat(color), hand = frame.hands?.[color], points = frame.points[color];
+    if (seat.shown !== points) {
+      seat.points.textContent = points;
+      seat.bar.style.transform = `scaleX(${Math.min(points / (game.layout.vps_to_win || 10), 1)})`;
+      if (ms && points > seat.shown) bump(seat.points, ms, 1.45);
+      seat.shown = points;
+    }
+    if (seat.style.textContent !== (game.styles[color] || "")) seat.style.textContent = game.styles[color] || "";
+    seat.row.classList.toggle("turn", color === frame.action[0]);
+    // its cards, or only how many if the referee does not tell
+    const cards = hand ? RESOURCES.map((r, i) => [r, r, plain(r), hand.resources[i]]) : [["any", "hand", "cards in hand", p.cards]];
+    for (const [key, image, title, n] of cards) {
+      const s = seat.slots[key] || slot(seat, key, image, title);
+      if (s.shown === n) continue;
+      s.number.textContent = n; s.box.classList.toggle("none", !n);
+      if (ms && s.shown !== null) bump(s.box, ms, n > s.shown ? 1.25 : .8);
+      s.shown = n;
+    }
+    const devs = hand ? Object.entries(hand.development) : p.development_cards ? [["", p.development_cards]] : [];
+    if (seat.devs !== devs.join()) {
+      seat.devs = devs.join(); seat.dev.replaceChildren();
+      for (const [card, n] of devs) {
+        const box = html("span", "dev", seat.dev, card ? undefined : "?"); box.title = `${n} ${DEVELOPMENT[card] || "development card"}`;
+        if (card) icon(card, box);
+        if (n > 1) html("b", "", box, n);
+      }
+    }
+    for (const key in seat.stats) {
+      const { box, number } = seat.stats[key], text = String(p[key]);
+      if (number.textContent !== text) number.textContent = text;
+      box.classList.toggle("best", key === "road" ? p.has_road : p.has_army);
+    }
+    const said = frame.talk.findLast(t => t.color === color)?.text.replace(/\b(RED|BLUE|ORANGE|WHITE)\b/g, cap) || "";
+    if (seat.speech.textContent !== said) seat.speech.textContent = said;
+    seat.speech.classList.toggle("deal", said.startsWith("closes"));
+    if (said && ms) seat.speech.animate([{ transform: "scale(.7)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: ms * .35, easing: "cubic-bezier(.3,1.4,.6,1)" });
+  }
+}
+
+// ----- cards in the air -----
+function centre(element) { const r = element.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+function places() {   // read once, before anything is written
+  const island = toWindow(true);
+  const hands = {};
+  for (const color in seats) {
+    const { slots, hand, dev } = seats[color], middle = centre(hand);
+    hands[color] = resource => resource && slots[resource] ? centre(slots[resource].box) : resource ? middle : centre(dev);
+  }
+  return { hands, board: (x, y) => project(island, x, y).slice(0, 2) };
+}
+function fly(resource, [x1, y1], [x2, y2], ms, delay, bend = 0) {
+  const card = html("div", "card", $("air"));
+  card.style.background = resource ? LAND[resource] : "#6a4a8c";
+  if (resource) icon(resource, card);
+  card.animate([
+    { transform: `translate(${x1}px,${y1}px) scale(.3)`, opacity: 0 },
+    { transform: `translate(${x1}px,${y1 - 14}px) scale(1.25)`, opacity: 1, offset: .22 },
+    { transform: `translate(${(x1 + x2) / 2 + bend}px,${(y1 + y2) / 2 - 26}px) scale(1.15)`, offset: .6 },
+    { transform: `translate(${x2}px,${y2}px) scale(.55)`, opacity: .9 },
+  ], { duration: ms, delay, easing: "ease-in-out", fill: "backwards" }).finished.then(() => card.remove(), () => card.remove());
+}
+function effects(frame, previous, where, ms) {
+  const [color, kind, value] = frame.action, mine = where.hands[color];
+  const many = (cards, from, to, bend) => cards.flatMap((n, i) => Array(n).fill(RESOURCES[i])).slice(0, 6)
+    .forEach((r, i) => fly(r, from(r), to(r), ms * 1.4, i * 60, bend));
+  if (!mine) return;
+  if (kind === "ROLL") {
+    const total = value[0] + value[1], owners = new Map(previous?.buildings.map(([n, owner, type]) => [n, [owner, type]]));
+    let sent = 0;
+    for (const t of game.layout.tiles) {
+      if (t.number !== total) continue;
+      const blocked = t.coordinate.join() === frame.robber.join();
+      const glow = svg("polygon", { points: hexagon(t.x, t.y, .95), fill: blocked ? "none" : "#fff", "fill-opacity": .3, stroke: blocked ? "#b8271c" : "#fff", "stroke-width": .09, "stroke-linejoin": "round", opacity: 0 }, $("glow"));
+      glow.animate([{ opacity: 0 }, { opacity: 1, offset: .3 }, { opacity: 0 }], { duration: ms * 1.6, delay: ms * .3 }).finished.then(() => glow.remove(), () => glow.remove());
+      if (blocked) continue;
+      for (const n of t.nodes) {
+        const [owner, type] = owners.get(n) || [];
+        for (let i = 0; owner && i < (type === "CITY" ? 2 : 1) && sent < 14; i++)
+          fly(t.resource, where.board(t.x, t.y), where.hands[owner](t.resource), ms * 1.4, ms * .4 + 45 * sent++);
+      }
+    }
+  } else if (kind === "CONFIRM_TRADE") {
+    many(value.slice(0, 5), mine, where.hands[value[10]], -110);
+    many(value.slice(5, 10), where.hands[value[10]], mine, -190);
+  } else if (kind === "MARITIME_TRADE") {
+    const sea = where.board(view[0] + view[2] * .9, view[1] + view[3] * .12);
+    value.slice(0, 4).filter(Boolean).forEach((r, i) => fly(r, mine(r), sea, ms, i * 50));
+    fly(value[4], sea, mine(value[4]), ms, ms * .7);
+  } else if (kind === "MOVE_ROBBER" && value[1]) {
+    fly(null, where.hands[value[1]]("any"), mine("any"), ms * 1.4, ms * .4, -130);
+  } else if (kind === "PLAY_YEAR_OF_PLENTY") {
+    value.forEach((r, i) => fly(r, where.board(0, 0), mine(r), ms * 1.3, i * 90));
+  } else if (kind === "PLAY_MONOPOLY") {
+    Object.keys(seats).filter(c => c !== color).forEach((c, i) => fly(value, where.hands[c](value), mine(value), ms * 1.3, i * 90, -130));
+  } else if (kind === "BUY_DEVELOPMENT_CARD") fly(null, where.board(0, 0), mine(null), ms * 1.3, 0);
+}
+function confetti(color) {
+  const width = innerWidth, height = innerHeight, colors = [`var(--${color})`, "#f2c230", "#fffaf0"];
+  for (let i = 0; i < 70; i++) {
+    const bit = html("div", "bit", $("air")), x = Math.random() * width, turn = Math.random() * 900 - 450;
+    bit.style.background = colors[i % 3];
+    bit.animate([{ transform: `translate(${x}px,-20px)` }, { transform: `translate(${x + Math.random() * 160 - 80}px,${height + 20}px) rotate(${turn}deg) rotateX(${turn}deg)` }],
+      { duration: 1800 + Math.random() * 1600, delay: Math.random() * 500, easing: "cubic-bezier(.3,.1,.7,1)", fill: "backwards" }).finished.then(() => bit.remove(), () => bit.remove());
+  }
+}
+
+// ----- what they did, said and thought -----
+const LOG_SIZE = 60;
+let logged = -1;
+function logStep(index) {
+  const frame = game.frames[index];
+  if (!frame.text && !frame.talk.length) return null;
+  const step = html("div", "step");
+  for (const said of frame.talk) {
+    const bubble = html("div", "said" + (said.text.startsWith("closes") ? " deal" : ""), step);
+    dot(said.color, bubble); bubble.append(said.text.replace(/\b(RED|BLUE|ORANGE|WHITE)\b/g, cap));
+  }
+  if (frame.text) { const row = html("div", "", step); dot(frame.action[0], row); row.append(say(frame.action)); }
+  return step;
+}
+function drawLog(ms) {
+  const log = $("log");
+  if (at === logged + 1) {
+    const step = logStep(at);
+    if (step) {
+      log.prepend(step);
+      if (ms) [...step.children].forEach((row, i) => row.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 180, delay: Math.min(i * 70, ms * .6), fill: "backwards" }));
+      if (log.childElementCount > LOG_SIZE) log.lastChild.remove();
+    }
+  } else if (at !== logged) {
+    const steps = [];
+    for (let i = at; i >= 0 && steps.length < LOG_SIZE; i--) { const step = logStep(i); if (step) steps.push(step); }
+    log.replaceChildren(...steps);
+  }
+  logged = at; if (log.scrollTop) log.scrollTop = 0;
+}
+function drawMind(frame) {
+  const all = document.createDocumentFragment();
+  for (const thought of frame.thoughts) {
+    const box = html("div", "thought", all), who = html("div", "who", box);
+    dot(thought.color, who); who.append(cap(thought.color) + " ");
+    html("small", "", who, thought.about === "decision" ? thought.style : `${thought.style}, asked: ${thought.about.replace(/^[A-Z]+/, cap)}`);
+    const beliefs = thought.notes.filter(n => n.kind === "belief");
+    if (beliefs.length) {
+      const row = html("div", "note belief", box); html("b", "", row, "beliefs");
+      for (const { text } of beliefs) html("code", text[0] === "-" ? "gone" : "", row, text.replace(/^-/, "−"));
+    }
+    for (const { kind, text } of thought.notes) {
+      if (kind === "belief") continue;
+      const row = html("div", "note " + kind, box); html("b", "", row, kind); html("span", "", row, text);
+    }
+  }
+  if (!frame.thoughts.length) html("div", "empty", all, "They did not explain this step.");
+  $("mind").replaceChildren(all); if ($("mind").scrollTop) $("mind").scrollTop = 0;
+}
+
+// ----- the race, behind the slider -----
+function drawChart() {
+  const chart = $("chart"), frames = game.frames, end = Math.max(frames.length - 1, 1), top = game.layout.vps_to_win || 10;
+  const x = i => (i / end * 1000).toFixed(1), y = p => (50 - Math.min(p, top) / top * 46).toFixed(1);
+  chart.replaceChildren();
+  let ticks = "";
+  frames.forEach((f, i) => { if (f.action[1] === "CONFIRM_TRADE") ticks += `M${x(i)} 54V47`; });
+  svg("path", { d: ticks || "M0 0", stroke: "#4c9a4a" }, chart);
+  for (const color in frames[0].points) {
+    let shown = frames[0].points[color], d = `M0 ${y(shown)}`;
+    frames.forEach((f, i) => {
+      const p = i === frames.length - 1 && game.result ? game.result.points[color] : f.points[color];
+      if (p !== shown) { d += `H${x(i)}V${y(p)}`; shown = p; }
+    });
+    d += "H1000";
+    if (color === "WHITE") svg("path", { d, stroke: "#1b2a31", style: "stroke-width:4.5" }, chart);
+    svg("path", { d, stroke: `var(--${color})` }, chart);
+  }
+}
+
+// ----- the statistics: the tables come made, from the board agent -----
+const INK = { RED: "var(--RED)", BLUE: "var(--BLUE)", ORANGE: "var(--ORANGE)", WHITE: "var(--ink)" };   // white does not show on paper
+const COLUMNS = [   // of the table of players: key, title, what it means
+  ["points", "Points"], ["settlements", "Settle\u00adments"], ["cities", "Cities", "2 points each"], ["longest_road", "Longest road", "Points for it"],
+  ["largest_army", "Largest army", "Points for it"], ["victory_cards", "Victory cards", "Points in development cards"],
+  ["received", "Cards from dice"], ["luck", "Luck", "Cards from the dice, minus those expected on average with its buildings"],
+  ["offers", "Offers made", "To the other players"], ["trades", "Trades", "With other players, whoever proposed them"], ["bank_trades", "Trades with bank"],
+  ["robberies", "Robbed others"], ["robbed", "Was robbed"], ["knights", "Knights"], ["failures", "Failures", "Decisions that the referee took for it: no answer in time, or illegal"], ["ms_per_decision", "ms per decision"],
+];
+const SERIES = {
+  points: ["Points", "Points at the end of each turn"], received: ["Cards from dice", "Cards that the dice have given, added up"],
+  cards: ["Cards in hand", "Resource cards in hand at the end of each turn"],
+};
+let series = "points";
+
+function save(name, text, type) {
+  const link = html("a"); link.href = URL.createObjectURL(new Blob([text], { type })); link.download = name; link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+function csv(rows) {
+  const cell = value => /[",\n]/.test(value) ? `"${String(value).replaceAll('"', '""')}"` : value;
+  return [Object.keys(rows[0]), ...rows.map(row => Object.values(row))].map(row => row.map(cell).join(",")).join("\n") + "\n";
+}
+const saveTable = name => save(`${name}.csv`, csv(game.stats[name]), "text/csv");
+
+function section(title, table, about, wide) {
+  const box = html("section", wide ? "wide" : "", $("sheet")), head = html("h2", "", box, title);
+  if (game.stats[table].length) {
+    const button = html("button", "csv", head, "CSV"); button.setAttribute("aria-label", `Save as CSV: ${title}`);
+    button.onclick = () => saveTable(table);
+  }
+  if (about) html("p", "about", box, about);
+  return box;
+}
+function grid(parent, titles, rows, className = "") {   // rows of texts, or of functions that fill the cell
+  const table = html("table", className, html("div", "scrollx", parent)), head = html("tr", "", html("thead", "", table)), body = html("tbody", "", table);
+  titles.forEach(([title, isText, hint]) => {
+    const th = html("th", isText ? "text" : "", head); th.scope = "col"; if (hint) th.title = hint;
+    typeof title === "function" ? title(th) : th.append(title);
+  });
+  for (const row of rows) {
+    const tr = html("tr", "", body);
+    row.forEach((value, i) => { const td = html("td", titles[i][1] ? "text" : "", tr); typeof value === "function" ? value(td) : td.append(value); });
+  }
+  return table;
+}
+const player = color => td => { dot(color, td); td.append(cap(color)); };
+const signed = n => n > 0 ? `+${n}` : String(n).replace("-", "\u2212");
+const round = (x, step) => Math.ceil(x / step) * step;
+
+function tooltip(plot) {
+  const tip = html("div", "tip", plot); tip.hidden = true;
+  return (x, y, title, rows) => {
+    tip.hidden = !rows; if (!rows) return;
+    tip.replaceChildren(); html("div", "", tip, title);
+    for (const [value, name, color] of rows) { const row = html("div", "", tip); if (color) html("i", "", row).style.background = color; html("b", "", row, value); row.append(name); }
+    const w = tip.offsetWidth, room = plot.clientWidth;
+    tip.style.transform = `translate(${x + 14 + w > room ? Math.max(0, x - 14 - w) : x + 14}px, ${y}px)`;
+  };
+}
+function drawSeries(box) {
+  box.replaceChildren();
+  const rows = game.stats.timeline, colors = game.stats.players.map(p => p.player), W = box.clientWidth, H = 280, left = 30, right = 74, top = 12, bottom = 34;
+  const turns = [...new Set(rows.map(row => row.turn))], lines = Object.fromEntries(colors.map(c => [c, rows.filter(row => row.player === c)]));
+  const highest = Math.max(...rows.map(row => row[series]), 1), step = [1, 2, 5, 10, 20, 50, 100].find(s => highest / s <= 6) || 200, max = round(highest, step), last = turns.at(-1) || 1;
+  const x = turn => left + turn / last * (W - left - right), y = value => top + (1 - value / max) * (H - top - bottom);
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": SERIES[series][1] }, box);
+  for (let v = 0; v <= max; v += step) {
+    svg("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: "var(--line)" }, chart);
+    svg("text", { x: left - 8, y: y(v) + 4, style: "text-anchor: end" }, chart, v);
+  }
+  const every = [5, 10, 20, 50, 100].find(s => last / s <= W / 90) || 200;
+  for (let t = 0; t <= last; t += every) svg("text", { x: x(t), y: H - bottom + 18 }, chart, t);
+  svg("text", { x: (left + W - right) / 2, y: H - 1 }, chart, "Turn");
+  const ends = colors.map(c => ({ c, y: y(lines[c].at(-1)[series]) })).sort((a, b) => a.y - b.y);
+  ends.forEach((end, i) => { if (i) end.y = Math.max(end.y, ends[i - 1].y + 15); });   // so that names do not collide
+  const over = ends.at(-1).y - (H - bottom); if (over > 0) ends.reverse().forEach((end, i) => { end.y = Math.min(end.y, H - bottom - i * 15); });
+  for (const c of [...colors].reverse()) {   // the winner, on top
+    let d = "";
+    lines[c].forEach((row, i) => { d += i ? (series === "cards" ? `L${x(row.turn)} ${y(row[series])}` : `H${x(row.turn)}V${y(row[series])}`) : `M${x(row.turn)} ${y(row[series])}`; });
+    svg("path", { d, fill: "none", stroke: "var(--paper)", "stroke-width": 4.5, "stroke-linejoin": "round" }, chart);
+    svg("path", { d, fill: "none", stroke: INK[c], "stroke-width": 2, "stroke-linejoin": "round" }, chart);
+    const end = lines[c].at(-1);
+    svg("circle", { cx: x(end.turn), cy: y(end[series]), r: 4, fill: INK[c], stroke: "var(--paper)", "stroke-width": 2 }, chart);
+  }
+  for (const end of ends) svg("text", { class: "end", x: W - right + 10, y: end.y + 4 }, chart, cap(end.c));
+  const hair = svg("line", { y1: top, y2: H - bottom, stroke: "var(--ink)", opacity: 0 }, chart), tell = tooltip(box);
+  let index = -1;
+  const point = i => {
+    index = Math.max(0, Math.min(turns.length - 1, i)); const at = x(turns[index]);
+    hair.setAttribute("x1", at); hair.setAttribute("x2", at); hair.setAttribute("opacity", .5);
+    tell(at, top, `Turn ${turns[index]}`, colors.map(c => [lines[c][index][series], cap(c), INK[c]]).sort((a, b) => b[0] - a[0]));
+  };
+  const leave = () => { hair.setAttribute("opacity", 0); tell(); };
+  chart.tabIndex = 0;
+  chart.onpointermove = event => {
+    const turn = (event.clientX - chart.getBoundingClientRect().left - left) / (W - left - right) * last;
+    point(turns.reduce((best, t, i) => Math.abs(t - turn) < Math.abs(turns[best] - turn) ? i : best, 0));
+  };
+  chart.onpointerleave = chart.onblur = leave;
+  chart.onfocus = () => point(turns.length - 1);
+  chart.onkeydown = event => { const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key]; if (move) { event.preventDefault(); point(index + move); } };
+}
+function drawRolls(box) {
+  box.replaceChildren();
+  const rows = game.stats.dice, W = box.clientWidth, H = 230, top = 20, bottom = 36, slot = W / rows.length, bar = Math.min(24, slot - 6);
+  const max = Math.max(...rows.map(r => Math.max(r.rolls, r.expected)), 1), y = v => top + (1 - v / max) * (H - top - bottom), base = H - bottom;
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "How many times each total came out" }, box), tell = tooltip(box);
+  rows.forEach((row, i) => {
+    const g = svg("g", { tabindex: 0 }, chart), middle = slot * (i + .5), h = base - y(row.rolls), r = Math.min(4, h);
+    svg("rect", { x: slot * i, y: 0, width: slot, height: H, fill: "transparent" }, g);
+    if (h) svg("path", { d: `M${middle - bar / 2} ${base}V${base - h + r}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}V${base}Z`, fill: "#3f7f95" }, g);
+    svg("line", { x1: middle - bar / 2 - 4, x2: middle + bar / 2 + 4, y1: y(row.expected), y2: y(row.expected), stroke: "var(--paper)", "stroke-width": 5 }, g);
+    svg("line", { x1: middle - bar / 2 - 4, x2: middle + bar / 2 + 4, y1: y(row.expected), y2: y(row.expected), stroke: "var(--ink)", "stroke-width": 2 }, g);
+    svg("text", { class: "value", x: middle, y: Math.abs(base - h - 9 - y(row.expected)) < 11 ? y(row.expected) - 6 : base - h - 6 }, g, row.rolls);
+    svg("text", { x: middle, y: base + 17 }, g, row.total);
+    const show = () => { g.style.opacity = .8; tell(middle, 0, `Total ${row.total}`, [[row.rolls, "times"], [row.expected, "expected"]]); }, hide = () => { g.style.opacity = 1; tell(); };
+    g.onpointerenter = g.onfocus = show; g.onpointerleave = g.onblur = hide;
+  });
+  svg("line", { x1: 0, x2: W, y1: base, y2: base, stroke: "#b9ae95" }, chart);
+  svg("text", { x: W / 2, y: H - 2 }, chart, "Total of the two dice");
+}
+function openStats() {
+  setPlaying(false);
+  const { players, production, dice, trades, timeline } = game.stats, sheet = $("sheet"), winner = game.result.winning_color;
+  $("stats-title").textContent = winner ? `${cap(winner)} wins` : "Nobody wins";
+  $("stats").querySelector("p").textContent = `${game.result.turns} turns, ${trades.length} ${trades.length === 1 ? "trade" : "trades"} between players, ${dice.reduce((n, d) => n + d.rolls, 0)} rolls`;
+  if (!$("stats").open) $("stats").showModal();
+  sheet.replaceChildren();
+
+  const columns = COLUMNS.filter(([key]) => !["ms_per_decision", "failures"].includes(key) || players.some(p => p.decisions));
+  grid(section("The players", "players", "", true), [["Player", true], ["Kind", true], ...columns.map(([, title, hint]) => [title, false, hint])],
+    players.map(p => [player(p.player), p.kind || "?", ...columns.map(([key]) => key === "points" ? td => { td.className = "strong"; td.append(p.points); } : key === "luck" ? signed(p.luck) : p[key])]));
+
+  const race = section("Turn by turn", "timeline", "", true), tabs = html("div", "tabs", race), about = html("p", "about", race), legend = html("div", "legend", race), plot = html("div", "plot", race);
+  about.style.margin = "0 0 8px";
+  for (const p of players) { const key = html("span", "", legend); html("i", "", key).style.background = INK[p.player]; key.append(`${cap(p.player)}${p.kind ? `, ${p.kind}` : ""}`); }
+  for (const key in SERIES) {
+    const button = html("button", "", tabs, SERIES[key][0]);
+    button.onclick = () => { series = key; about.textContent = SERIES[key][1]; for (const b of tabs.children) b.setAttribute("aria-pressed", b === button); drawSeries(plot); drawTurns(); };
+  }
+  const more = html("details", "", race); html("summary", "", more, "See it as a table");
+  const drawTurns = () => {
+    more.querySelector(".scrollx")?.remove();
+    const byTurn = Map.groupBy ? Map.groupBy(timeline, row => row.turn) : timeline.reduce((m, row) => m.set(row.turn, [...(m.get(row.turn) || []), row]), new Map());
+    grid(more, [["Turn"], ...players.map(p => [cap(p.player)])], [...byTurn].map(([turn, rows]) => [turn, ...players.map(p => rows.find(row => row.player === p.player)[series])]));
+  };
+  tabs.children[Object.keys(SERIES).indexOf(series)].click();
+
+  const rolls = section("The dice", "dice", "Times that each total came out. The dark line is what was expected.");
+  drawRolls(html("div", "plot", rolls));
+
+  const given = section("What the dice gave", "production", production.length ? "Cards of each resource. Darker is more." : "The referee did not show the hands to this board.");
+  if (production.length) {
+    const most = Math.max(...production.map(row => row.cards), 1);
+    grid(given, [["Player", true], ...RESOURCES.map(name => [th => { icon(name, th); th.append(cap(name)); }])], players.map(p => [player(p.player), ...RESOURCES.map(name => td => {
+      const { cards } = production.find(row => row.player === p.player && row.resource === name), share = cards / most, cell = html("span", "cell", td, cards);
+      cell.style.background = `color-mix(in oklab, #1f6177 ${Math.round(share * 100)}%, #e6eeec)`; if (share > .65) cell.style.color = "#fff";
+    })]), "heat");
+  }
+
+  const deals = section("Trades between players", "trades", trades.length ? "" : "There were none.", true);
+  if (trades.length) grid(deals, [["Turn", true], ["Proposed by", true], ["Gave", true], ["To", true], ["For", true]], trades.map(t => [t.turn, player(t.player), t.gives, player(t.partner), t.gets]));
+  sheet.scrollTop = 0;
+}
+$("open-stats").onclick = $("see-stats").onclick = openStats;
+$("close-stats").onclick = () => $("stats").close();
+$("stats").onclick = event => { if (event.target === $("stats")) $("stats").close(); };   // outside
+$("save-game").onclick = () => save("catan-game.json", JSON.stringify({ format: "spade-catan-game", version: 1, ...game }), "application/json");
+$("save-tables").onclick = () => Object.keys(game.stats).filter(name => game.stats[name].length).forEach((name, i) => setTimeout(saveTable, i * 250, name));
+let width = innerWidth;
+addEventListener("resize", () => { if ($("stats").open && innerWidth !== width) openStats(); width = innerWidth; });
+
+// ----- playing -----
+function show(index, animate = false) {
+  if (!game.frames.length) return;
+  const previous = game.frames[at];
+  at = Math.max(0, Math.min(index, game.frames.length - 1));
+  const frame = game.frames[at], last = at === game.frames.length - 1 && Boolean(game.result);
+  const step = Number($("speed").value), ms = animate && step >= 100 && !calm.matches && !document.hidden ? Math.min(step, 800) : 0;
+  const where = ms ? places() : null;
+  drawPieces(frame, ms); drawDice(at, ms); drawPlayers(frame, ms); drawLog(ms); drawMind(frame);
+  if (ms) effects(frame, previous, where, ms); else $("air").replaceChildren();
+  const winner = game.result?.winning_color;
+  $("news").textContent = last ? `${winner ? cap(winner) : "Nobody"} wins` : say(frame.action);
+  $("seek").value = at; $("turn").textContent = `Turn ${frame.turn}`;
+  $("end").hidden = !(last && animate);
+  if (last && animate) {
+    $("end").children[0].textContent = $("news").textContent;
+    $("end").children[1].textContent = winner ? `${game.result.points[winner]} points in ${game.result.turns} turns${game.styles[winner] ? `, playing ${game.styles[winner]}` : ""}` : `Nobody reached the goal in ${game.result.turns} turns`;
+    if (!calm.matches) {
+      $("end").animate([{ transform: "scale(.8)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 350, easing: "cubic-bezier(.3,1.4,.6,1)" });
+      if (winner) confetti(winner);
+    }
+  }
+}
+function setPlaying(value) { playing = value; $("play").textContent = value ? "Pause" : "Play"; clearTimeout(timer); if (value) tick(); }
+function tick() {
+  clearTimeout(timer);
+  if (!playing) return;
+  if (at < game.frames.length - 1) show(at + 1, true);
+  else if (game.result) {
+    if ($("end").hidden) show(at, true);   // the result came after the last step
+    return setPlaying(false);
+  }
+  timer = setTimeout(tick, Number($("speed").value));
+}
+function jump(index, animate = false) { setPlaying(false); show(index, animate); }
+function again() { at = -1; setPlaying(true); }
+
+$("play").onclick = () => !playing && game.result && at === game.frames.length - 1 ? again() : setPlaying(!playing);
+$("again").onclick = again;
+$("back").onclick = () => jump(at - 1);
+$("next").onclick = () => jump(at + 1, true);
+$("trade").onclick = () => {
+  const next = game.frames.findIndex((f, i) => i > at && f.action[1] === "CONFIRM_TRADE");
+  if (next >= 0) { show(next - 1); jump(next, true); }
+};
+$("seek").oninput = event => jump(Number(event.target.value));
+$("speed").onchange = () => { if (playing) tick(); };
+document.addEventListener("keydown", event => {
+  if ($("stats").open) return;
+  if (/BUTTON|INPUT|SELECT/.test(event.target.tagName)) return;
+  if (event.key === " ") { event.preventDefault(); $("play").click(); }
+  if (event.key === "3") $("deep").click();
+  if (event.key === "ArrowLeft") jump(at - 1);
+  if (event.key === "ArrowRight") jump(at + 1, true);
+});
+
+function receive(data) {
+  if (data.layout && !game.layout) { game.layout = data.layout; drawLand(); }
+  game.frames.push(...data.frames);
+  game.result = data.result;
+  game.stats = data.stats;
+  $("open-stats").hidden = $("see-stats").hidden = !game.stats;
+  Object.assign(game.styles, data.styles);
+  $("seek").max = Math.max(game.frames.length - 1, 0);
+  if (game.frames.length && (data.frames.length || data.result)) drawChart();
+}
+async function follow() {
+  try {
+    const answer = await fetch(`game?since=${game.frames.length}`);
+    receive(await answer.json());
+  } catch (error) { console.warn("The board agent does not answer", error); }
+  if (!game.result) setTimeout(follow, 500);
+}
+if (SAVED) receive(SAVED); else follow();
+tick();
+</script>
+</body>
+</html>

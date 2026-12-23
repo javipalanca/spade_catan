@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spade_catan"
+version = "0.1.0"
+description = "Settlers of Catan played by SPADE agents that negotiate with each other"
+readme = "README.md"
+requires-python = ">=3.11,<3.15"
+license = "GPL-3.0-only AND Apache-2.0"
+license-files = ["LICENSE", "LICENSE-noto-emoji"]
+dependencies = [
+    "spade>=4.3.0",
+    "spade_bdi>=0.4.0",
+    # The PyPI release (3.2.1) lacks Game.playable_actions: pin the tested commit.
+    "catanatron @ git+https://github.com/bcollazo/catanatron@ecf9311",
+]
+
+[project.optional-dependencies]
+llm = ["spade_llm>=0.5.0"]
+dev = ["spade_catan[llm]", "pytest", "pytest-asyncio"]
+
+[project.scripts]
+spade-catan = "spade_catan.__main__:main"
+
+[tool.setuptools]
+packages = ["spade_catan"]
+package-data = { spade_catan = ["board.html", "bdi_player.asl"] }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
