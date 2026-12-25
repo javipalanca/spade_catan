@@ -67,11 +67,13 @@
 }
 
 /* SPADE: the logo of the home page */
-.hero-logo {
+.md-typeset img.hero-logo {
   display: block;
-  width: 80%;
-  max-width: 420px;
+  width: 150px;
   margin: 0 auto 1.5rem;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* SPADE: the buttons keep the SPADE blue in dark mode (white text is readable on it) */

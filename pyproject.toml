@@ -44,7 +44,7 @@ spade-catan = "spade_catan.__main__:main"
 
 [tool.setuptools]
 packages = ["spade_catan"]
-package-data = { spade_catan = ["*.html", "*.js", "*.asl", "monaco/*", "templates/*"] }
+package-data = { spade_catan = ["*.html", "*.js", "*.svg", "*.asl", "monaco/*", "templates/*"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

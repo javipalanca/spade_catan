@@ -8,7 +8,7 @@ description: spade_catan, Settlers of Catan played by SPADE agents that reason, 
 # spade_catan { .hero-title }
 
 <div class="hero-section" markdown>
-<img src="assets/images/spade_logo.png" alt="SPADE" class="hero-logo">
+<img src="assets/images/logo.svg" alt="" class="hero-logo">
 <p class="hero-subtitle">
 Settlers of Catan played by SPADE agents. They reason in different ways, negotiate with each other and compete. Write
 yours, and see how it thinks.

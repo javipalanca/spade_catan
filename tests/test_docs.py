@@ -154,3 +154,14 @@ def test_links_of_the_readme():
     for link in re.findall(r"\]\(([^)]+)\)", read(README)):
         if not link.startswith("http"):
             assert (ROOT / link.partition("#")[0]).exists(), link
+
+
+def test_the_same_logo_everywhere():
+    package = Path(spade_catan.__file__).parent
+    logo = (package / "logo.svg").read_text(encoding="utf-8").strip()
+    copy = ROOT / "doc" / "assets" / "images" / "logo.svg"
+    assert copy.read_text(encoding="utf-8").strip() == logo
+    pages = list(package.glob("*.html"))
+    assert len(pages) == 4
+    for page in pages:
+        assert logo.replace("#", "%23") in page.read_text(encoding="utf-8"), page.name

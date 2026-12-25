@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>spade_catan</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path fill="%23f2b33d" d="M54.5 8.5Q64 3 73.5 8.5L103.8 26Q113.4 31.5 113.4 42.5L113.4 77.5Q113.4 88.5 103.8 94L73.5 111.5Q64 117 54.5 111.5L24.2 94Q14.6 88.5 14.6 77.5L14.6 42.5Q14.6 31.5 24.2 26ZM22 82L62 104L20.5 123Q16.5 125 17 121Z"/><g transform="translate(-7.7 -6.7) scale(1.12)"><path fill="%23c22f24" d="M80 29h8v17l-8-7z"/><path fill="%23fffdf7" d="M64 34L88 54V80Q88 86 82 86H46Q40 86 40 80V54Z"/><path fill="%23c22f24" d="M64 25Q66.5 25 68.5 26.8L95 51Q98 54.5 95.5 57Q93 59.5 89.5 57L64 38L38.5 57Q35 59.5 32.5 57Q30 54.5 33 51L59.5 26.8Q61.5 25 64 25Z"/><path fill="%231b2a31" d="M50 61.25a4.25 4.25 0 0 1 8.5 0v5.5a4.25 4.25 0 0 1-8.5 0zM69.5 61.25a4.25 4.25 0 0 1 8.5 0v5.5a4.25 4.25 0 0 1-8.5 0z"/></g></svg>'>
 <style>
 :root {
   --sea: #2f8198; --paper: #fbf8ef; --well: #efe9da; --ink: #1b2a31; --soft: #5b686d; --line: #ddd5c2; --bad: #b3261e; --mark: #2b6f86;
@@ -73,11 +74,12 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; overflow-wra
 @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px 12px 32px; } .panel { padding: 16px 14px; } }
 @media (max-width: 520px) { .run { grid-template-columns: minmax(0, 1fr); } .actions { justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.logo { width: 44px; height: 44px; margin: -6px 0; flex: none; } .brand { display: flex; align-items: center; gap: 10px; }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>Catan, played by agents</h1><p>Seat the players, launch, and watch how they think.</p>
+  <header><h1 class="brand"><svg class="logo" viewBox="0 0 128 128" aria-hidden="true"><path fill="#f2b33d" d="M54.5 8.5Q64 3 73.5 8.5L103.8 26Q113.4 31.5 113.4 42.5L113.4 77.5Q113.4 88.5 103.8 94L73.5 111.5Q64 117 54.5 111.5L24.2 94Q14.6 88.5 14.6 77.5L14.6 42.5Q14.6 31.5 24.2 26ZM22 82L62 104L20.5 123Q16.5 125 17 121Z"/><g transform="translate(-7.7 -6.7) scale(1.12)"><path fill="#c22f24" d="M80 29h8v17l-8-7z"/><path fill="#fffdf7" d="M64 34L88 54V80Q88 86 82 86H46Q40 86 40 80V54Z"/><path fill="#c22f24" d="M64 25Q66.5 25 68.5 26.8L95 51Q98 54.5 95.5 57Q93 59.5 89.5 57L64 38L38.5 57Q35 59.5 32.5 57Q30 54.5 33 51L59.5 26.8Q61.5 25 64 25Z"/><path fill="#1b2a31" d="M50 61.25a4.25 4.25 0 0 1 8.5 0v5.5a4.25 4.25 0 0 1-8.5 0zM69.5 61.25a4.25 4.25 0 0 1 8.5 0v5.5a4.25 4.25 0 0 1-8.5 0z"/></g></svg>Catan, played by agents</h1><p>Seat the players, launch, and watch how they think.</p>
     <a class="button" href="workshop">Write an agent</a><button id="open">Open a saved game</button><input id="file" type="file" accept=".json,application/json" hidden></header>
   <p id="lost" class="lost" role="alert" hidden>The program does not answer. Is it still running in the terminal?</p>
   <form id="form" class="panel" novalidate>

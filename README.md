@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/javipalanca/spade/master/docs/assets/images/spade_logo.png" alt="SPADE" width="320">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/assets/images/wordmark-dark.svg">
+    <img src="doc/assets/images/wordmark.svg" alt="spade_catan" width="420">
+  </picture>
 </p>
 
 # spade_catan
